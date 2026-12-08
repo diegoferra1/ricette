@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   ListChecks,
+  Maximize2,
   Minus,
   Pause,
   Play,
@@ -39,6 +40,7 @@ import {
   type DetectedStepDuration,
 } from '../lib/stepTimers';
 import type { RecipeWithRelations, SharedRecipe } from '../types/recipe';
+import PhotoLightbox from './PhotoLightbox';
 
 interface CookModeViewProps {
   recipe: RecipeWithRelations | SharedRecipe;
@@ -454,6 +456,7 @@ export default function CookModeView({
   );
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [mobileTab, setMobileTab] = useState<'steps' | 'ingredients'>('steps');
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   const [timers, setTimers] = useState<CookTimer[]>([]);
   const [highlightState, setHighlightState] = useState<{
@@ -602,6 +605,8 @@ export default function CookModeView({
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (lightboxOpen) return;
+
       const target = event.target;
       if (
         target instanceof HTMLInputElement ||
@@ -633,7 +638,7 @@ export default function CookModeView({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onExit, stepViewMode, totalSteps]);
+  }, [lightboxOpen, onExit, stepViewMode, totalSteps]);
 
   const stageStepDuration = useCallback(
     (stepIndex: number, duration: DetectedStepDuration) => {
@@ -1163,13 +1168,23 @@ export default function CookModeView({
               )}
 
               {photoUrl && (
-                <div className="mt-5 overflow-hidden rounded-xl border border-border-warm bg-sand">
+                <button
+                  id="cook-photo-btn"
+                  type="button"
+                  onClick={() => setLightboxOpen(true)}
+                  aria-label={t.detail.viewFullPhoto}
+                  title={t.detail.viewFullPhoto}
+                  className="group relative mt-5 block w-full cursor-zoom-in overflow-hidden rounded-xl border border-border-warm bg-sand text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-terracotta"
+                >
                   <img
                     src={photoUrl}
                     alt={recipe.title}
-                    className="max-h-48 w-full object-cover"
+                    className="max-h-48 w-full object-cover transition duration-300 group-hover:scale-[1.02]"
                   />
-                </div>
+                  <span className="pointer-events-none absolute right-2.5 bottom-2.5 inline-flex items-center justify-center rounded-full bg-black/65 p-1.5 text-white shadow-xs backdrop-blur-xs transition group-hover:bg-black/80">
+                    <Maximize2 className="h-3.5 w-3.5" />
+                  </span>
+                </button>
               )}
             </div>
           </section>
@@ -1499,6 +1514,14 @@ export default function CookModeView({
             </div>
           </div>
         </section>
+      )}
+
+      {lightboxOpen && photoUrl && (
+        <PhotoLightbox
+          src={photoUrl}
+          alt={recipe.title}
+          onClose={() => setLightboxOpen(false)}
+        />
       )}
     </div>
   );

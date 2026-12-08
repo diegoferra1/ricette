@@ -7,6 +7,7 @@ import {
   Check,
   ImagePlus,
   Link2,
+  Maximize2,
   Plus,
   Save,
   Sparkles,
@@ -35,6 +36,7 @@ import {
   type RecipeWithRelations,
 } from '../types/recipe';
 import AiImportModal from './AiImportModal';
+import PhotoLightbox from './PhotoLightbox';
 
 interface IngredientDraft {
   key: string;
@@ -259,6 +261,7 @@ export default function RecipeForm({
   );
   const [removeExistingPhoto, setRemoveExistingPhoto] = useState(false);
   const [compressingPhoto, setCompressingPhoto] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   // AI Import Modal inside form
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -763,11 +766,23 @@ export default function RecipeForm({
             <div className="mt-3">
               {photoPreviewUrl ? (
                 <div className="relative overflow-hidden rounded-xl border border-border-warm bg-sand">
-                  <img
-                    src={photoPreviewUrl}
-                    alt={title || t.form.photoHeading}
-                    className="h-44 w-full object-cover"
-                  />
+                  <button
+                    id="form-photo-preview-btn"
+                    type="button"
+                    onClick={() => setLightboxOpen(true)}
+                    aria-label={t.detail.viewFullPhoto}
+                    title={t.detail.viewFullPhoto}
+                    className="group relative block w-full cursor-zoom-in text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-terracotta"
+                  >
+                    <img
+                      src={photoPreviewUrl}
+                      alt={title || t.form.photoHeading}
+                      className="h-44 w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                    />
+                    <span className="pointer-events-none absolute right-2.5 bottom-2.5 inline-flex items-center justify-center rounded-full bg-black/65 p-1.5 text-white shadow-xs backdrop-blur-xs transition group-hover:bg-black/80">
+                      <Maximize2 className="h-3.5 w-3.5" />
+                    </span>
+                  </button>
                   <button
                     id="remove-photo-btn"
                     type="button"
@@ -1290,6 +1305,14 @@ export default function RecipeForm({
         onClose={() => setAiModalOpen(false)}
         onImportSuccess={applyAiImportData}
       />
+
+      {lightboxOpen && photoPreviewUrl && (
+        <PhotoLightbox
+          src={photoPreviewUrl}
+          alt={title || t.form.photoHeading}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
     </div>
   );
 }

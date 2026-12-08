@@ -1197,7 +1197,7 @@ function AuthenticatedWorkspace({
         onSignOut={onSignOut}
       />
 
-      <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6 lg:py-9">
+      <main className="mx-auto max-w-6xl px-3 py-4 sm:px-6 sm:py-7 lg:py-9">
         {usingOfflineCache && !loadingData && (
           <div
             id="offline-cache-banner"

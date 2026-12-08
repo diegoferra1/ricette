@@ -7,6 +7,7 @@ import {
   Edit3,
   ExternalLink as ExternalLinkIcon,
   Globe,
+  Maximize2,
   Minus,
   Plus,
   RotateCcw,
@@ -25,6 +26,7 @@ import {
   stepServings,
 } from '../lib/servingsScale';
 import type { RecipeWithRelations, SharedRecipe } from '../types/recipe';
+import PhotoLightbox from './PhotoLightbox';
 
 interface RecipeDetailProps {
   recipe: RecipeWithRelations | SharedRecipe;
@@ -66,6 +68,7 @@ export default function RecipeDetail({
 }: RecipeDetailProps) {
   const { t } = useI18n();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [targetServings, setTargetServings] = useState<number | null>(
     recipe.servings,
   );
@@ -105,20 +108,22 @@ export default function RecipeDetail({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <button
           id="detail-back-btn"
           type="button"
           onClick={onBack}
-          className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border-warm bg-surface px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-sand"
+          aria-label={t.detail.backToRecipes}
+          title={t.detail.backToRecipes}
+          className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border-warm bg-surface text-sm font-medium text-ink transition hover:bg-sand sm:h-auto sm:w-auto sm:gap-2 sm:px-3.5 sm:py-2"
         >
-          <ArrowLeft className="h-4 w-4" />
-          <span>{t.detail.backToRecipes}</span>
+          <ArrowLeft className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">{t.detail.backToRecipes}</span>
         </button>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {onStartCookMode && (
             <button
               id="detail-cook-mode-btn"
@@ -129,10 +134,11 @@ export default function RecipeDetail({
                   multiplier: scaleFactor,
                 })
               }
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-terracotta px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-terracotta-dark"
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-terracotta px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-terracotta-dark sm:h-auto sm:px-4 sm:py-2 sm:text-sm"
             >
-              <ChefHat className="h-4 w-4" />
-              <span>{t.detail.cookMode}</span>
+              <ChefHat className="h-4 w-4 shrink-0" />
+              <span className="sm:hidden">{t.detail.cookModeShort}</span>
+              <span className="hidden sm:inline">{t.detail.cookMode}</span>
             </button>
           )}
 
@@ -155,7 +161,7 @@ export default function RecipeDetail({
                     ? t.detail.removeFavoriteAria
                     : t.detail.addFavoriteAria
               }
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border text-sm font-semibold transition sm:h-auto sm:w-auto sm:gap-1.5 sm:px-3.5 sm:py-2 ${
                 readOnly || togglingFavorite
                   ? 'cursor-not-allowed border-border-warm bg-paper text-muted opacity-55'
                   : isFavorite
@@ -164,13 +170,15 @@ export default function RecipeDetail({
               }`}
             >
               <Star
-                className={`h-4 w-4 ${
+                className={`h-4 w-4 shrink-0 ${
                   isFavorite
                     ? 'fill-current text-favorite'
                     : 'text-favorite'
                 }`}
               />
-              <span>{isFavorite ? t.detail.favorited : t.detail.favorite}</span>
+              <span className="hidden sm:inline">
+                {isFavorite ? t.detail.favorited : t.detail.favorite}
+              </span>
             </button>
           )}
 
@@ -180,10 +188,11 @@ export default function RecipeDetail({
               type="button"
               disabled={readOnly}
               onClick={onOpenShare}
+              aria-label={isShared ? t.detail.shared : t.detail.share}
               title={
                 readOnly ? t.detail.onlineOnlyShare : t.detail.share
               }
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border text-sm font-semibold transition sm:h-auto sm:w-auto sm:gap-1.5 sm:px-3.5 sm:py-2 ${
                 readOnly
                   ? 'cursor-not-allowed border-border-warm bg-paper text-muted opacity-55'
                   : isShared
@@ -191,8 +200,10 @@ export default function RecipeDetail({
                     : 'cursor-pointer border-border-warm bg-surface text-ink hover:bg-sand'
               }`}
             >
-              <Share2 className="h-4 w-4" />
-              <span>{isShared ? t.detail.shared : t.detail.share}</span>
+              <Share2 className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">
+                {isShared ? t.detail.shared : t.detail.share}
+              </span>
             </button>
           )}
 
@@ -202,15 +213,16 @@ export default function RecipeDetail({
               type="button"
               disabled={readOnly}
               onClick={onEdit}
+              aria-label={t.detail.edit}
               title={readOnly ? t.detail.onlineOnlyEdit : t.detail.edit}
-              className={`inline-flex items-center gap-1.5 rounded-xl border border-border-warm bg-surface px-3.5 py-2 text-sm font-semibold text-ink transition ${
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border-warm bg-surface text-sm font-semibold text-ink transition sm:h-auto sm:w-auto sm:gap-1.5 sm:px-3.5 sm:py-2 ${
                 readOnly
                   ? 'cursor-not-allowed opacity-55'
                   : 'cursor-pointer hover:bg-sand'
               }`}
             >
-              <Edit3 className="h-4 w-4 text-terracotta-accent" />
-              <span>{t.detail.edit}</span>
+              <Edit3 className="h-4 w-4 shrink-0 text-terracotta-accent" />
+              <span className="hidden sm:inline">{t.detail.edit}</span>
             </button>
           )}
 
@@ -222,15 +234,16 @@ export default function RecipeDetail({
                 type="button"
                 disabled={readOnly}
                 onClick={() => setConfirmDelete(true)}
+                aria-label={t.detail.delete}
                 title={readOnly ? t.detail.onlineOnlyDelete : t.detail.delete}
-                className={`inline-flex items-center gap-1.5 rounded-xl border border-danger-border bg-surface px-3.5 py-2 text-sm font-semibold text-danger-accent transition ${
+                className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border border-danger-border bg-surface text-sm font-semibold text-danger-accent transition sm:h-auto sm:w-auto sm:gap-1.5 sm:px-3.5 sm:py-2 ${
                   readOnly
                     ? 'cursor-not-allowed opacity-55'
                     : 'cursor-pointer hover:bg-danger-bg'
                 }`}
               >
-                <Trash2 className="h-4 w-4" />
-                <span>{t.detail.delete}</span>
+                <Trash2 className="h-4 w-4 shrink-0" />
+                <span className="hidden sm:inline">{t.detail.delete}</span>
               </button>
             ) : (
               <div className="flex items-center gap-2 rounded-xl border border-danger-border bg-danger-bg px-3 py-1.5">
@@ -263,13 +276,24 @@ export default function RecipeDetail({
       {/* Main Cookbook Article */}
       <article className="overflow-hidden rounded-2xl border border-border-warm bg-surface shadow-xs">
         {photoUrl && (
-          <div className="max-h-96 w-full overflow-hidden border-b border-border-warm bg-sand">
+          <button
+            id="detail-photo-btn"
+            type="button"
+            onClick={() => setLightboxOpen(true)}
+            aria-label={t.detail.viewFullPhoto}
+            title={t.detail.viewFullPhoto}
+            className="group relative block max-h-96 w-full cursor-zoom-in overflow-hidden border-b border-border-warm bg-sand text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-terracotta"
+          >
             <img
               src={photoUrl}
               alt={recipe.title}
-              className="h-full max-h-96 w-full object-cover"
+              className="h-full max-h-96 w-full object-cover transition duration-300 group-hover:scale-[1.01]"
             />
-          </div>
+            <span className="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-xs font-medium text-white shadow-xs backdrop-blur-xs transition group-hover:bg-black/80">
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t.detail.viewFullPhoto}</span>
+            </span>
+          </button>
         )}
 
         <div className="p-6 sm:p-8 lg:p-10">
@@ -608,6 +632,14 @@ export default function RecipeDetail({
           </div>
         </div>
       </article>
+
+      {lightboxOpen && photoUrl && (
+        <PhotoLightbox
+          src={photoUrl}
+          alt={recipe.title}
+          onClose={() => setLightboxOpen(false)}
+        />
+      )}
     </div>
   );
 }

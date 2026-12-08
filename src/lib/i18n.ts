@@ -97,6 +97,9 @@ export interface TranslationDictionary {
     offline: string;
     importAi: string;
     newRecipe: string;
+    newRecipeShort: string;
+    menuAria: string;
+    closeMenuAria: string;
     restore: string;
     exportJson: string;
     exitDemo: string;
@@ -167,6 +170,8 @@ export interface TranslationDictionary {
   detail: {
     backToRecipes: string;
     cookMode: string;
+    cookModeShort: string;
+    viewFullPhoto: string;
     share: string;
     shared: string;
     edit: string;
@@ -616,6 +621,9 @@ export const en: TranslationDictionary = {
     offline: 'Offline',
     importAi: 'Import AI',
     newRecipe: 'New Recipe',
+    newRecipeShort: 'New',
+    menuAria: 'Open menu',
+    closeMenuAria: 'Close menu',
     restore: 'Restore',
     exportJson: 'Export JSON',
     exitDemo: 'Exit Demo',
@@ -707,6 +715,8 @@ export const en: TranslationDictionary = {
   detail: {
     backToRecipes: 'Back to recipes',
     cookMode: 'Cook Mode',
+    cookModeShort: 'Cook',
+    viewFullPhoto: 'View full photo',
     share: 'Share',
     shared: 'Shared',
     edit: 'Edit',
@@ -1189,6 +1199,9 @@ export const it: TranslationDictionary = {
     offline: 'Offline',
     importAi: 'Importa AI',
     newRecipe: 'Nuova Ricetta',
+    newRecipeShort: 'Nuova',
+    menuAria: 'Apri menu',
+    closeMenuAria: 'Chiudi menu',
     restore: 'Ripristina',
     exportJson: 'Esporta JSON',
     exitDemo: 'Esci da Demo',
@@ -1280,6 +1293,8 @@ export const it: TranslationDictionary = {
   detail: {
     backToRecipes: 'Torna alle ricette',
     cookMode: 'Modalità Cucina',
+    cookModeShort: 'Cucina',
+    viewFullPhoto: 'Vedi foto intera',
     share: 'Condividi',
     shared: 'Condivisa',
     edit: 'Modifica',
