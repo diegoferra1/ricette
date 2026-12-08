@@ -57,10 +57,10 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Ricette — Personal & Friends Recipe Manager',
+        name: 'Ricette',
         short_name: 'Ricette',
         description:
-          'Personal and friends recipe manager with cloud sync, ingredient search, and zero-cost AI JSON import.',
+          'Recipe manager with cloud sync, ingredient search, and zero-cost AI JSON import.',
         theme_color: '#FAF7F2',
         background_color: '#FAF7F2',
         display: 'standalone',

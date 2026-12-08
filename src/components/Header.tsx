@@ -55,14 +55,9 @@ export default function Header({
             className="flex cursor-pointer items-center gap-3 text-left transition hover:opacity-85"
           >
             <BrandLogo className="h-9 w-9 shrink-0 rounded-xl shadow-xs" />
-            <div>
-              <h1 className="font-serif text-xl font-semibold tracking-tight text-ink sm:text-2xl">
-                Ricette
-              </h1>
-              <p className="hidden text-[11px] text-muted sm:block">
-                {t.header.tagline}
-              </p>
-            </div>
+            <h1 className="font-serif text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+              Ricette
+            </h1>
           </button>
 
           <span

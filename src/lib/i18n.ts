@@ -94,7 +94,6 @@ export interface TranslationDictionary {
     bulkImportedToast: (count: number) => string;
   };
   header: {
-    tagline: string;
     offline: string;
     importAi: string;
     newRecipe: string;
@@ -110,7 +109,6 @@ export interface TranslationDictionary {
     offlineTooltip: string;
   };
   auth: {
-    tagline: string;
     headline: string;
     subhead: string;
     features: [
@@ -615,7 +613,6 @@ export const en: TranslationDictionary = {
       `Imported ${count} ${count === 1 ? 'recipe' : 'recipes'} into your library.`,
   },
   header: {
-    tagline: 'Personal & Friends Kitchen Journal',
     offline: 'Offline',
     importAi: 'Import AI',
     newRecipe: 'New Recipe',
@@ -631,7 +628,6 @@ export const en: TranslationDictionary = {
     offlineTooltip: 'Available when back online',
   },
   auth: {
-    tagline: 'Personal & Friends Recipe Journal',
     headline:
       'Your kitchen notebook — synced everywhere, searchable by what is in your fridge.',
     subhead:
@@ -1190,7 +1186,6 @@ export const it: TranslationDictionary = {
       `Importate ${count} ${count === 1 ? 'ricetta' : 'ricette'} nel ricettario.`,
   },
   header: {
-    tagline: 'Ricettario Personale & Amici',
     offline: 'Offline',
     importAi: 'Importa AI',
     newRecipe: 'Nuova Ricetta',
@@ -1206,7 +1201,6 @@ export const it: TranslationDictionary = {
     offlineTooltip: 'Disponibile quando torni online',
   },
   auth: {
-    tagline: 'Ricettario Personale & Amici',
     headline:
       'Il tuo quaderno di cucina — sincronizzato ovunque, cercabile per ingredienti.',
     subhead:

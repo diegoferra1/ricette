@@ -71,14 +71,9 @@ export default function AuthView() {
           <div className="lg:col-span-6">
             <div className="flex items-center gap-3">
               <BrandLogo className="h-12 w-12 shrink-0 rounded-2xl shadow-xs" />
-              <div>
-                <h1 className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-                  Ricette
-                </h1>
-                <p className="text-xs font-medium text-muted">
-                  {t.auth.tagline}
-                </p>
-              </div>
+              <h1 className="font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+                Ricette
+              </h1>
             </div>
 
             <p className="mt-5 font-serif text-xl leading-snug text-ink sm:text-2xl">
