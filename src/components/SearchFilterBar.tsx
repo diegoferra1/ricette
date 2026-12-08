@@ -4,8 +4,10 @@ import {
   Plus,
   Refrigerator,
   Search,
+  Star,
   X,
 } from 'lucide-react';
+import { useI18n } from '../hooks/useI18n';
 import { normalizeBaseName } from '../lib/aiImport';
 import type { Group, RecipeFilterCriteria } from '../types/recipe';
 
@@ -14,6 +16,7 @@ interface SearchFilterBarProps {
   onChange: (next: RecipeFilterCriteria) => void;
   groups: Group[];
   groupCounts: Record<string, number>;
+  favoritesCount: number;
   totalRecipesCount: number;
   filteredCount: number;
   ingredientSuggestions: Array<{ name: string; count: number }>;
@@ -25,11 +28,13 @@ export default function SearchFilterBar({
   onChange,
   groups,
   groupCounts,
+  favoritesCount,
   totalRecipesCount,
   filteredCount,
   ingredientSuggestions,
   onOpenGroupsManager,
 }: SearchFilterBarProps) {
+  const { t } = useI18n();
   const [ingredientDraft, setIngredientDraft] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
 
@@ -49,6 +54,7 @@ export default function SearchFilterBar({
   const hasActiveFilters =
     criteria.query.trim().length > 0 ||
     criteria.groupId !== null ||
+    criteria.favoritesOnly ||
     criteria.ingredients.length > 0;
 
   function addIngredient(rawName: string) {
@@ -93,6 +99,7 @@ export default function SearchFilterBar({
     onChange({
       query: '',
       groupId: null,
+      favoritesOnly: false,
       ingredients: [],
       ingredientMatchMode: criteria.ingredientMatchMode,
     });
@@ -100,7 +107,7 @@ export default function SearchFilterBar({
 
   return (
     <section
-      aria-label="Search and filter recipes"
+      aria-label={t.search.ariaLabel}
       className="rounded-2xl border border-border-warm bg-surface p-4 shadow-xs sm:p-5"
     >
       {/* Row 1: Keyword search & Manage Groups */}
@@ -114,14 +121,14 @@ export default function SearchFilterBar({
             onChange={(e) =>
               onChange({ ...criteria, query: e.target.value })
             }
-            placeholder="Search recipes by title, notes, or ingredients..."
+            placeholder={t.search.searchPlaceholder}
             className="w-full rounded-xl border border-border-warm bg-paper py-2.5 pr-9 pl-10 text-sm text-ink placeholder:text-muted/70 focus:border-terracotta focus:outline-none"
           />
           {criteria.query && (
             <button
               type="button"
               onClick={() => onChange({ ...criteria, query: '' })}
-              aria-label="Clear search query"
+              aria-label={t.search.clearQuery}
               className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-md p-1 text-muted hover:bg-sand hover:text-ink"
             >
               <X className="h-3.5 w-3.5" />
@@ -135,25 +142,51 @@ export default function SearchFilterBar({
           onClick={onOpenGroupsManager}
           className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-warm bg-paper px-3.5 py-2.5 text-xs font-semibold text-ink transition hover:bg-sand sm:text-sm"
         >
-          <FolderCog className="h-4 w-4 text-terracotta" />
-          <span>Manage Groups</span>
+          <FolderCog className="h-4 w-4 text-terracotta-accent" />
+          <span>{t.search.manageGroups}</span>
         </button>
       </div>
 
-      {/* Group Filter Pills */}
+      {/* Group & Favorites Filter Pills */}
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
         <button
           id="group-filter-all"
           type="button"
-          onClick={() => onChange({ ...criteria, groupId: null })}
+          onClick={() =>
+            onChange({ ...criteria, groupId: null, favoritesOnly: false })
+          }
           className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-            criteria.groupId === null
+            criteria.groupId === null && !criteria.favoritesOnly
               ? 'border-ink bg-ink text-paper'
               : 'border-border-warm bg-paper text-ink hover:bg-sand'
           }`}
         >
-          <span>All</span>
+          <span>{t.search.allPill}</span>
           <span className="opacity-75">({totalRecipesCount})</span>
+        </button>
+
+        <button
+          id="favorites-filter-pill"
+          type="button"
+          aria-pressed={criteria.favoritesOnly}
+          onClick={() =>
+            onChange({ ...criteria, favoritesOnly: !criteria.favoritesOnly })
+          }
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+            criteria.favoritesOnly
+              ? 'border-favorite bg-favorite/15 font-semibold text-ink'
+              : 'border-border-warm bg-paper text-ink hover:bg-sand'
+          }`}
+        >
+          <Star
+            className={`h-3.5 w-3.5 ${
+              criteria.favoritesOnly
+                ? 'fill-current text-favorite'
+                : 'text-favorite'
+            }`}
+          />
+          <span>{t.search.favoritesPill}</span>
+          <span className="opacity-75">({favoritesCount})</span>
         </button>
 
         {groups.map((group) => {
@@ -196,7 +229,7 @@ export default function SearchFilterBar({
           <div className="relative flex-1">
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
-                <Refrigerator className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-olive" />
+                <Refrigerator className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-olive-accent" />
                 <input
                   id="fridge-ingredient-input"
                   type="text"
@@ -210,7 +243,7 @@ export default function SearchFilterBar({
                     setShowSuggestions(true);
                   }}
                   onKeyDown={handleIngredientKeyDown}
-                  placeholder="What's in your fridge? Type an ingredient (e.g. pomodoro, aglio) and press Enter..."
+                  placeholder={t.search.fridgePlaceholder}
                   className="w-full rounded-xl border border-border-warm bg-paper py-2 pr-3 pl-10 text-sm text-ink placeholder:text-muted/70 focus:border-olive focus:outline-none"
                 />
               </div>
@@ -222,15 +255,15 @@ export default function SearchFilterBar({
                 onClick={() => addIngredient(ingredientDraft)}
                 className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-border-warm bg-paper px-3 py-2 text-xs font-semibold text-ink transition hover:bg-sand disabled:cursor-not-allowed disabled:opacity-45"
               >
-                <Plus className="h-3.5 w-3.5 text-olive" />
-                <span>Add</span>
+                <Plus className="h-3.5 w-3.5 text-olive-accent" />
+                <span>{t.search.addBtn}</span>
               </button>
             </div>
 
             {showSuggestions && matchingSuggestions.length > 0 && (
               <div className="absolute right-0 left-0 z-20 mt-1.5 overflow-hidden rounded-xl border border-border-warm bg-surface shadow-md">
                 <div className="border-b border-border-warm bg-paper px-3 py-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase">
-                  From your pantry
+                  {t.search.fromPantry}
                 </div>
                 <ul className="max-h-52 divide-y divide-border-warm/60 overflow-auto">
                   {matchingSuggestions.map((suggestion) => (
@@ -247,8 +280,7 @@ export default function SearchFilterBar({
                           {suggestion.name}
                         </span>
                         <span className="text-muted">
-                          {suggestion.count}{' '}
-                          {suggestion.count === 1 ? 'recipe' : 'recipes'}
+                          {t.search.recipeCount(suggestion.count)}
                         </span>
                       </button>
                     </li>
@@ -272,7 +304,7 @@ export default function SearchFilterBar({
                     : 'text-muted hover:text-ink'
                 }`}
               >
-                Match ALL
+                {t.search.matchAll}
               </button>
               <button
                 id="match-mode-any"
@@ -286,7 +318,7 @@ export default function SearchFilterBar({
                     : 'text-muted hover:text-ink'
                 }`}
               >
-                Match ANY
+                {t.search.matchAny}
               </button>
             </div>
           )}
@@ -299,13 +331,13 @@ export default function SearchFilterBar({
               {criteria.ingredients.map((ing) => (
                 <span
                   key={ing}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-olive/30 bg-olive/10 px-2.5 py-1 font-mono text-xs font-medium text-olive"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-olive/30 bg-olive/10 px-2.5 py-1 font-mono text-xs font-medium text-olive-accent"
                 >
                   <span>{ing}</span>
                   <button
                     type="button"
                     onClick={() => removeIngredient(ing)}
-                    aria-label={`Remove ${ing}`}
+                    aria-label={t.search.removeIngredientAria(ing)}
                     className="cursor-pointer rounded-full p-0.5 hover:bg-olive/20"
                   >
                     <X className="h-3 w-3" />
@@ -315,18 +347,15 @@ export default function SearchFilterBar({
             </div>
 
             <div className="flex items-center gap-3 text-xs text-muted">
-              <span>
-                Showing <strong className="text-ink">{filteredCount}</strong> of{' '}
-                {totalRecipesCount} recipes
-              </span>
+              <span>{t.search.showingOf(filteredCount, totalRecipesCount)}</span>
               {hasActiveFilters && (
                 <button
                   id="clear-all-filters-btn"
                   type="button"
                   onClick={handleClearAll}
-                  className="cursor-pointer font-semibold text-terracotta hover:underline"
+                  className="cursor-pointer font-semibold text-terracotta-accent hover:underline"
                 >
-                  Clear filters
+                  {t.search.clearFilters}
                 </button>
               )}
             </div>

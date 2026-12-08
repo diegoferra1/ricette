@@ -12,6 +12,7 @@ import {
   Users,
   Utensils,
 } from 'lucide-react';
+import { useI18n } from '../hooks/useI18n';
 import {
   fetchSharedResource,
   resolveSharedPhotoUrls,
@@ -23,11 +24,19 @@ import type {
 } from '../types/recipe';
 import BrandLogo from './BrandLogo';
 import CookModeView from './CookModeView';
+import PreferenceControls from './PreferenceControls';
 import RecipeDetail from './RecipeDetail';
 
 interface SharedViewProps {
   token: string;
+  selectedRecipeId: string | null;
+  isCookMode: boolean;
   canSaveToLibrary: boolean;
+  onSelectGroupRecipe: (recipeId: string) => void;
+  onBackToCollection: () => void;
+  onStartCookMode: (recipeId: string | null) => void;
+  onExitCookMode: () => void;
+  onInvalidRecipeId: () => void;
   onSaveRecipeToLibrary?: (
     recipe: SharedRecipe,
     photoUrl?: string,
@@ -42,22 +51,27 @@ interface SharedViewProps {
 
 export default function SharedView({
   token,
+  selectedRecipeId,
+  isCookMode,
   canSaveToLibrary,
+  onSelectGroupRecipe,
+  onBackToCollection,
+  onStartCookMode,
+  onExitCookMode,
+  onInvalidRecipeId,
   onSaveRecipeToLibrary,
   onSaveCollectionToLibrary,
   onExitShare,
 }: SharedViewProps) {
+  const { t } = useI18n();
   const [loadedState, setLoadedState] = useState<{
     token: string;
     payload: SharedResourcePayload | null;
     error: string | null;
     photoUrls: Record<string, string>;
   } | null>(null);
-  const [selectedGroupRecipeId, setSelectedGroupRecipeId] = useState<
-    string | null
-  >(null);
-  const [cookState, setCookState] = useState<{
-    recipe: SharedRecipe;
+  const [cookScaleState, setCookScaleState] = useState<{
+    recipeId: string;
     targetServings: number | null;
     multiplier: number;
   } | null>(null);
@@ -115,7 +129,7 @@ export default function SharedView({
           error:
             err instanceof Error
               ? err.message
-              : 'Could not load this shared recipe.',
+              : t.sharedView.errorTitle,
           photoUrls: {},
         });
       });
@@ -123,12 +137,23 @@ export default function SharedView({
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, t.sharedView.errorTitle]);
 
   const loading = loadedState?.token !== token;
   const payload = loading ? null : loadedState.payload;
   const error = loading ? null : loadedState.error;
   const photoUrls = loading ? {} : loadedState.photoUrls;
+
+  useEffect(() => {
+    if (
+      !loading &&
+      payload?.resource_type === 'group' &&
+      selectedRecipeId &&
+      !payload.recipes.some((r) => r.id === selectedRecipeId)
+    ) {
+      onInvalidRecipeId();
+    }
+  }, [loading, payload, selectedRecipeId, onInvalidRecipeId]);
 
   async function handleSaveSingleRecipe(recipe: SharedRecipe) {
     if (!onSaveRecipeToLibrary) return;
@@ -144,7 +169,7 @@ export default function SharedView({
       setSaveError(
         err instanceof Error
           ? err.message
-          : 'Could not save recipe to your book.',
+          : t.app.loadErrorFallback,
       );
     } finally {
       setSavingRecipeId(null);
@@ -162,40 +187,52 @@ export default function SharedView({
       const result = await onSaveCollectionToLibrary(group, recipes, photoUrls);
       setCollectionSavedBanner(
         result.skipped > 0
-          ? `Saved ${result.imported} new recipes to "${group.name}" (${result.skipped} matching titles skipped).`
-          : `Saved collection "${group.name}" (${result.imported} recipes) to your book.`,
+          ? t.sharedView.collectionSavedWithSkipped(
+              group.name,
+              result.imported,
+              result.skipped,
+            )
+          : t.sharedView.collectionSaved(group.name, result.imported),
       );
     } catch (err) {
       setSaveError(
-        err instanceof Error ? err.message : 'Could not save collection.',
+        err instanceof Error ? err.message : t.app.loadErrorFallback,
       );
     } finally {
       setSavingCollection(false);
     }
   }
 
-  if (cookState) {
-    return (
-      <CookModeView
-        recipe={cookState.recipe}
-        photoUrl={
-          cookState.recipe.photo_path
-            ? photoUrls[cookState.recipe.photo_path]
-            : undefined
-        }
-        initialServings={cookState.targetServings}
-        initialMultiplier={cookState.multiplier}
-        onExit={() => setCookState(null)}
-      />
-    );
-  }
-
   const activeRecipe: SharedRecipe | null =
     payload?.resource_type === 'recipe'
       ? payload.recipe
-      : payload?.resource_type === 'group' && selectedGroupRecipeId
-        ? payload.recipes.find((r) => r.id === selectedGroupRecipeId) ?? null
+      : payload?.resource_type === 'group' && selectedRecipeId
+        ? payload.recipes.find((r) => r.id === selectedRecipeId) ?? null
         : null;
+
+  if (isCookMode && activeRecipe) {
+    const scaleForRecipe =
+      cookScaleState && cookScaleState.recipeId === activeRecipe.id
+        ? cookScaleState
+        : {
+            targetServings: activeRecipe.servings,
+            multiplier: 1,
+          };
+
+    return (
+      <CookModeView
+        recipe={activeRecipe}
+        photoUrl={
+          activeRecipe.photo_path
+            ? photoUrls[activeRecipe.photo_path]
+            : undefined
+        }
+        initialServings={scaleForRecipe.targetServings}
+        initialMultiplier={scaleForRecipe.multiplier}
+        onExit={onExitCookMode}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-paper text-ink">
@@ -209,28 +246,32 @@ export default function SharedView({
                 <h1 className="font-serif text-xl font-semibold tracking-tight text-ink">
                   Ricette
                 </h1>
-                <span className="inline-flex items-center gap-1 rounded-full border border-olive/25 bg-olive/10 px-2.5 py-0.5 text-[11px] font-semibold text-olive">
+                <span className="inline-flex items-center gap-1 rounded-full border border-olive/25 bg-olive/10 px-2.5 py-0.5 text-[11px] font-semibold text-olive-accent">
                   <Share2 className="h-3 w-3" />
-                  <span>Shared with you</span>
+                  <span>{t.sharedView.sharedWithYou}</span>
                 </span>
               </div>
-              <p className="text-[11px] text-muted">
-                Read-only kitchen view with servings scaling &amp; Cook Mode
-              </p>
+              <p className="text-[11px] text-muted">{t.sharedView.subtitle}</p>
             </div>
           </div>
 
-          <button
-            id="shared-exit-btn"
-            type="button"
-            onClick={onExitShare}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border-warm bg-paper px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-sand sm:text-sm"
-          >
-            <BookOpen className="h-4 w-4 text-terracotta" />
-            <span>
-              {canSaveToLibrary ? 'My Recipe Book' : 'Open Ricette / Sign In'}
-            </span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <PreferenceControls />
+
+            <button
+              id="shared-exit-btn"
+              type="button"
+              onClick={onExitShare}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border-warm bg-paper px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-sand sm:text-sm"
+            >
+              <BookOpen className="h-4 w-4 text-terracotta-accent" />
+              <span>
+                {canSaveToLibrary
+                  ? t.sharedView.myRecipeBook
+                  : t.sharedView.openRicetteSignIn}
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -238,9 +279,9 @@ export default function SharedView({
         {loading && (
           <div className="flex items-center justify-center py-20">
             <div className="flex items-center gap-3 rounded-2xl border border-border-warm bg-surface px-6 py-4 shadow-xs">
-              <Loader2 className="h-5 w-5 animate-spin text-terracotta" />
+              <Loader2 className="h-5 w-5 animate-spin text-terracotta-accent" />
               <span className="font-serif text-base font-medium">
-                Loading shared recipe...
+                {t.sharedView.loadingShared}
               </span>
             </div>
           </div>
@@ -249,11 +290,11 @@ export default function SharedView({
         {!loading && error && (
           <div
             role="alert"
-            className="mx-auto max-w-lg rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-red-900"
+            className="mx-auto max-w-lg rounded-2xl border border-danger-border bg-danger-bg p-6 text-center text-danger-text"
           >
-            <AlertCircle className="mx-auto h-7 w-7 text-red-700" />
+            <AlertCircle className="mx-auto h-7 w-7 text-danger-accent" />
             <h2 className="mt-3 font-serif text-xl font-semibold">
-              Could not open share link
+              {t.sharedView.errorTitle}
             </h2>
             <p className="mt-1.5 text-sm">{error}</p>
             <button
@@ -261,7 +302,7 @@ export default function SharedView({
               onClick={onExitShare}
               className="mt-5 cursor-pointer rounded-xl bg-ink px-4 py-2 text-xs font-semibold text-paper hover:bg-ink/90"
             >
-              Go to Ricette
+              {t.sharedView.goToRicette}
             </button>
           </div>
         )}
@@ -270,18 +311,17 @@ export default function SharedView({
           <div className="mx-auto max-w-lg rounded-2xl border border-border-warm bg-surface p-8 text-center shadow-xs">
             <Share2 className="mx-auto h-8 w-8 text-muted" />
             <h2 className="mt-3 font-serif text-2xl font-semibold text-ink">
-              This share link is unavailable
+              {t.sharedView.unavailableTitle}
             </h2>
             <p className="mt-2 text-sm text-muted">
-              It may have been revoked or reset by the owner, or this URL is
-              incomplete.
+              {t.sharedView.unavailableDesc}
             </p>
             <button
               type="button"
               onClick={onExitShare}
               className="mt-5 cursor-pointer rounded-xl bg-terracotta px-5 py-2.5 text-sm font-semibold text-white hover:bg-terracotta-dark"
             >
-              Open Ricette
+              {t.sharedView.openRicette}
             </button>
           </div>
         )}
@@ -291,9 +331,9 @@ export default function SharedView({
             {saveError && (
               <div
                 role="alert"
-                className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900"
+                className="flex items-center gap-2 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-xs text-danger-text"
               >
-                <AlertCircle className="h-4 w-4 shrink-0 text-red-700" />
+                <AlertCircle className="h-4 w-4 shrink-0 text-danger-accent" />
                 <span>{saveError}</span>
               </div>
             )}
@@ -305,8 +345,8 @@ export default function SharedView({
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-warm bg-surface px-4 py-3 shadow-xs">
                     <span className="text-xs text-muted">
                       {canSaveToLibrary
-                        ? 'Want to keep and customize this recipe in your own collection?'
-                        : 'Sign in or try Demo Mode in Ricette to save a copy to your cookbook.'}
+                        ? t.sharedView.savePromptSignedIn
+                        : t.sharedView.savePromptSignedOut}
                     </span>
                     {canSaveToLibrary ? (
                       <button
@@ -321,24 +361,24 @@ export default function SharedView({
                         }}
                         className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                           savedRecipeIds.has(activeRecipe.id)
-                            ? 'border border-olive/35 bg-olive/10 text-olive'
+                            ? 'border border-olive/35 bg-olive/10 text-olive-accent'
                             : 'bg-ink text-paper hover:bg-ink/90'
                         } disabled:cursor-default disabled:opacity-80`}
                       >
                         {savedRecipeIds.has(activeRecipe.id) ? (
                           <>
                             <Check className="h-3.5 w-3.5" />
-                            <span>Saved to your book</span>
+                            <span>{t.sharedView.savedToBook}</span>
                           </>
                         ) : savingRecipeId === activeRecipe.id ? (
                           <>
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            <span>Saving...</span>
+                            <span>{t.sharedView.saving}</span>
                           </>
                         ) : (
                           <>
                             <BookmarkPlus className="h-3.5 w-3.5" />
-                            <span>Save to My Recipe Book</span>
+                            <span>{t.sharedView.saveToMyBook}</span>
                           </>
                         )}
                       </button>
@@ -348,7 +388,7 @@ export default function SharedView({
                         onClick={onExitShare}
                         className="cursor-pointer rounded-xl border border-border-warm bg-paper px-3.5 py-2 text-xs font-semibold text-ink hover:bg-sand"
                       >
-                        Sign in to Save
+                        {t.sharedView.signInToSave}
                       </button>
                     )}
                   </div>
@@ -364,17 +404,20 @@ export default function SharedView({
                   }
                   onBack={() => {
                     if (payload.resource_type === 'group') {
-                      setSelectedGroupRecipeId(null);
+                      onBackToCollection();
                     } else {
                       onExitShare();
                     }
                   }}
-                  onStartCookMode={(scaleState) =>
-                    setCookState({
-                      recipe: activeRecipe,
+                  onStartCookMode={(scaleState) => {
+                    setCookScaleState({
+                      recipeId: activeRecipe.id,
                       ...scaleState,
-                    })
-                  }
+                    });
+                    onStartCookMode(
+                      payload.resource_type === 'group' ? activeRecipe.id : null,
+                    );
+                  }}
                   hideOwnerActions
                 />
 
@@ -382,11 +425,13 @@ export default function SharedView({
                   <div>
                     <button
                       type="button"
-                      onClick={() => setSelectedGroupRecipeId(null)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-terracotta hover:underline"
+                      onClick={onBackToCollection}
+                      className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-terracotta-accent hover:underline"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" />
-                      <span>Back to &ldquo;{payload.group.name}&rdquo; collection</span>
+                      <span>
+                        {t.sharedView.backToCollection(payload.group.name)}
+                      </span>
                     </button>
                   </div>
                 )}
@@ -406,8 +451,8 @@ export default function SharedView({
                             backgroundColor: payload.group.color ?? '#C25934',
                           }}
                         />
-                        <FolderHeart className="h-3.5 w-3.5 text-terracotta" />
-                        <span>Shared Collection</span>
+                        <FolderHeart className="h-3.5 w-3.5 text-terracotta-accent" />
+                        <span>{t.sharedView.sharedCollection}</span>
                       </div>
                       <h2 className="mt-3 font-serif text-3xl font-semibold text-ink">
                         {payload.group.name}
@@ -418,8 +463,7 @@ export default function SharedView({
                         </p>
                       )}
                       <p className="mt-2 text-xs font-medium text-muted">
-                        {payload.recipes.length}{' '}
-                        {payload.recipes.length === 1 ? 'recipe' : 'recipes'}
+                        {t.sharedView.recipeCount(payload.recipes.length)}
                       </p>
                     </div>
 
@@ -444,12 +488,12 @@ export default function SharedView({
                             {savingCollection ? (
                               <>
                                 <Loader2 className="h-4 w-4 animate-spin" />
-                                <span>Saving collection...</span>
+                                <span>{t.sharedView.savingCollection}</span>
                               </>
                             ) : (
                               <>
                                 <BookmarkPlus className="h-4 w-4" />
-                                <span>Save Collection to My Book</span>
+                                <span>{t.sharedView.saveCollectionCta}</span>
                               </>
                             )}
                           </button>
@@ -459,7 +503,7 @@ export default function SharedView({
                             onClick={onExitShare}
                             className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border-warm bg-paper px-4 py-2 text-xs font-semibold text-ink hover:bg-sand"
                           >
-                            Sign in to Save Collection
+                            {t.sharedView.signInToSaveCollection}
                           </button>
                         )}
                       </div>
@@ -467,7 +511,7 @@ export default function SharedView({
                   </div>
 
                   {collectionSavedBanner && (
-                    <div className="mt-4 flex items-center gap-2 rounded-xl border border-olive/30 bg-olive/10 px-3.5 py-2.5 text-xs font-medium text-olive">
+                    <div className="mt-4 flex items-center gap-2 rounded-xl border border-olive/30 bg-olive/10 px-3.5 py-2.5 text-xs font-medium text-olive-accent">
                       <Check className="h-4 w-4 shrink-0" />
                       <span>{collectionSavedBanner}</span>
                     </div>
@@ -476,7 +520,7 @@ export default function SharedView({
 
                 {payload.recipes.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-border-warm bg-surface p-10 text-center text-sm text-muted">
-                    This shared collection does not have any recipes yet.
+                    {t.sharedView.emptyCollection}
                   </div>
                 ) : (
                   <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -492,7 +536,7 @@ export default function SharedView({
                         <button
                           key={recipe.id}
                           type="button"
-                          onClick={() => setSelectedGroupRecipeId(recipe.id)}
+                          onClick={() => onSelectGroupRecipe(recipe.id)}
                           className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-border-warm bg-surface text-left shadow-xs transition hover:-translate-y-0.5 hover:border-terracotta/45 hover:shadow-md"
                         >
                           {imgUrl ? (
@@ -505,12 +549,12 @@ export default function SharedView({
                             </div>
                           ) : (
                             <div className="flex h-28 items-end bg-linear-to-br from-sand via-paper to-sand/80 p-4">
-                              <Utensils className="h-5 w-5 text-terracotta/60" />
+                              <Utensils className="h-5 w-5 text-terracotta-accent/65" />
                             </div>
                           )}
 
                           <div className="flex flex-1 flex-col p-5">
-                            <h3 className="font-serif text-xl font-semibold text-ink transition group-hover:text-terracotta">
+                            <h3 className="font-serif text-xl font-semibold text-ink transition group-hover:text-terracotta-accent">
                               {recipe.title}
                             </h3>
                             {recipe.description && (
@@ -521,18 +565,20 @@ export default function SharedView({
                             <div className="mt-auto flex flex-wrap gap-3 pt-4 text-xs text-muted">
                               {recipe.servings !== null && (
                                 <span className="inline-flex items-center gap-1">
-                                  <Users className="h-3.5 w-3.5 text-terracotta" />
-                                  {recipe.servings} serv
+                                  <Users className="h-3.5 w-3.5 text-terracotta-accent" />
+                                  {t.sharedView.servShort(recipe.servings)}
                                 </span>
                               )}
                               {totalMins > 0 && (
                                 <span className="inline-flex items-center gap-1">
-                                  <Clock className="h-3.5 w-3.5 text-terracotta" />
-                                  {totalMins} min
+                                  <Clock className="h-3.5 w-3.5 text-terracotta-accent" />
+                                  {t.sharedView.minShort(totalMins)}
                                 </span>
                               )}
                               <span>
-                                {recipe.ingredients.length} ingredients
+                                {t.sharedView.ingredientsCount(
+                                  recipe.ingredients.length,
+                                )}
                               </span>
                             </div>
                           </div>

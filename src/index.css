@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-paper: #FAF7F2;
   --color-surface: #FFFFFF;
@@ -9,7 +11,23 @@
   --color-muted: #6B5D52;
   --color-terracotta: #C25934;
   --color-terracotta-dark: #A64726;
+  --color-terracotta-accent: #A64726;
   --color-olive: #4A6B4E;
+  --color-olive-accent: #4A6B4E;
+  --color-favorite: #C47A16;
+  --color-backdrop: rgb(35 27 21 / 0.45);
+  --color-danger-bg: #FEF2F2;
+  --color-danger-border: #FECACA;
+  --color-danger-text: #7F1D1D;
+  --color-danger-accent: #B91C1C;
+  --color-danger-btn: #B91C1C;
+  --color-danger-btn-hover: #991B1B;
+  --color-warning-bg: #FFFBEB;
+  --color-warning-border: #FCD34D;
+  --color-warning-text: #78350F;
+  --color-warning-accent: #92400E;
+  --color-warning-btn: #78350F;
+  --color-warning-btn-hover: #451A03;
 
   --font-serif: "Fraunces", Georgia, Cambria, "Times New Roman", serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -17,6 +35,39 @@
 }
 
 @layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+    --color-paper: #181411;
+    --color-surface: #231D19;
+    --color-sand: #2E2620;
+    --color-border-warm: #3E342C;
+    --color-ink: #F5EFE6;
+    --color-muted: #B8AA9B;
+    --color-terracotta: #C95E38;
+    --color-terracotta-dark: #B44F2C;
+    --color-terracotta-accent: #EB8A65;
+    --color-olive: #4E7854;
+    --color-olive-accent: #8AB88F;
+    --color-favorite: #F0B34E;
+    --color-backdrop: rgb(8 6 5 / 0.72);
+    --color-danger-bg: #331B1A;
+    --color-danger-border: #6E3230;
+    --color-danger-text: #F8C9C6;
+    --color-danger-accent: #F08A84;
+    --color-danger-btn: #B93832;
+    --color-danger-btn-hover: #9D2C27;
+    --color-warning-bg: #312516;
+    --color-warning-border: #735324;
+    --color-warning-text: #F7DFB3;
+    --color-warning-accent: #E8B256;
+    --color-warning-btn: #9A5F12;
+    --color-warning-btn-hover: #7D4C0D;
+  }
+
   html {
     background-color: var(--color-paper);
     color: var(--color-ink);
@@ -29,5 +80,6 @@
     margin: 0;
     min-height: 100vh;
     background-color: var(--color-paper);
+    color: var(--color-ink);
   }
 }

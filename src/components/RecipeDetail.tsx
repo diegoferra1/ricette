@@ -11,10 +11,12 @@ import {
   Plus,
   RotateCcw,
   Share2,
+  Star,
   Trash2,
   Users,
   Utensils,
 } from 'lucide-react';
+import { useI18n } from '../hooks/useI18n';
 import {
   QUICK_SCALE_MULTIPLIERS,
   computeScaleFactor,
@@ -22,11 +24,7 @@ import {
   formatServingsValue,
   stepServings,
 } from '../lib/servingsScale';
-import type {
-  IngredientCategory,
-  RecipeWithRelations,
-  SharedRecipe,
-} from '../types/recipe';
+import type { RecipeWithRelations, SharedRecipe } from '../types/recipe';
 
 interface RecipeDetailProps {
   recipe: RecipeWithRelations | SharedRecipe;
@@ -35,6 +33,8 @@ interface RecipeDetailProps {
   onEdit?: () => void;
   onDelete?: () => Promise<void>;
   deleting?: boolean;
+  onToggleFavorite?: () => void;
+  togglingFavorite?: boolean;
   onFilterByIngredient?: (baseName: string) => void;
   onSelectGroup?: (groupId: string) => void;
   onStartCookMode?: (scaleState: {
@@ -47,18 +47,6 @@ interface RecipeDetailProps {
   hideOwnerActions?: boolean;
 }
 
-const CATEGORY_LABELS: Record<IngredientCategory, string> = {
-  produce: 'Produce',
-  dairy: 'Dairy & Eggs',
-  meat_seafood: 'Meat & Seafood',
-  pantry: 'Pantry',
-  bakery: 'Bakery',
-  spices_herbs: 'Spices & Herbs',
-  frozen: 'Frozen',
-  beverages: 'Beverages',
-  other: 'Other',
-};
-
 export default function RecipeDetail({
   recipe,
   photoUrl,
@@ -66,6 +54,8 @@ export default function RecipeDetail({
   onEdit,
   onDelete,
   deleting = false,
+  onToggleFavorite,
+  togglingFavorite = false,
   onFilterByIngredient,
   onSelectGroup,
   onStartCookMode,
@@ -74,6 +64,7 @@ export default function RecipeDetail({
   readOnly = false,
   hideOwnerActions = false,
 }: RecipeDetailProps) {
+  const { t } = useI18n();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [targetServings, setTargetServings] = useState<number | null>(
     recipe.servings,
@@ -92,6 +83,9 @@ export default function RecipeDetail({
 
   const totalMinutes =
     (recipe.prep_time_minutes ?? 0) + (recipe.cook_time_minutes ?? 0);
+
+  const hasFavoriteField = 'is_favorite' in recipe;
+  const isFavorite = hasFavoriteField ? recipe.is_favorite : false;
 
   function toggleIngredientCheck(id: string) {
     setCheckedIngredientIds((prev) => {
@@ -121,7 +115,7 @@ export default function RecipeDetail({
           className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border-warm bg-surface px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-sand"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Back to recipes</span>
+          <span>{t.detail.backToRecipes}</span>
         </button>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -138,7 +132,45 @@ export default function RecipeDetail({
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-terracotta px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-terracotta-dark"
             >
               <ChefHat className="h-4 w-4" />
-              <span>Cook Mode</span>
+              <span>{t.detail.cookMode}</span>
+            </button>
+          )}
+
+          {!hideOwnerActions && hasFavoriteField && onToggleFavorite && (
+            <button
+              id="detail-favorite-btn"
+              type="button"
+              disabled={readOnly || togglingFavorite}
+              onClick={onToggleFavorite}
+              aria-label={
+                isFavorite
+                  ? t.detail.removeFavoriteAria
+                  : t.detail.addFavoriteAria
+              }
+              aria-pressed={isFavorite}
+              title={
+                readOnly
+                  ? t.detail.onlineOnlyFavorite
+                  : isFavorite
+                    ? t.detail.removeFavoriteAria
+                    : t.detail.addFavoriteAria
+              }
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
+                readOnly || togglingFavorite
+                  ? 'cursor-not-allowed border-border-warm bg-paper text-muted opacity-55'
+                  : isFavorite
+                    ? 'cursor-pointer border-favorite/45 bg-favorite/15 text-ink hover:bg-favorite/20'
+                    : 'cursor-pointer border-border-warm bg-surface text-ink hover:bg-sand'
+              }`}
+            >
+              <Star
+                className={`h-4 w-4 ${
+                  isFavorite
+                    ? 'fill-current text-favorite'
+                    : 'text-favorite'
+                }`}
+              />
+              <span>{isFavorite ? t.detail.favorited : t.detail.favorite}</span>
             </button>
           )}
 
@@ -149,20 +181,18 @@ export default function RecipeDetail({
               disabled={readOnly}
               onClick={onOpenShare}
               title={
-                readOnly
-                  ? 'Sharing is available when back online'
-                  : 'Create or manage a friend share link'
+                readOnly ? t.detail.onlineOnlyShare : t.detail.share
               }
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-sm font-semibold transition ${
                 readOnly
                   ? 'cursor-not-allowed border-border-warm bg-paper text-muted opacity-55'
                   : isShared
-                    ? 'cursor-pointer border-olive/35 bg-olive/10 text-olive hover:bg-olive/15'
+                    ? 'cursor-pointer border-olive/35 bg-olive/10 text-olive-accent hover:bg-olive/15'
                     : 'cursor-pointer border-border-warm bg-surface text-ink hover:bg-sand'
               }`}
             >
               <Share2 className="h-4 w-4" />
-              <span>{isShared ? 'Shared' : 'Share'}</span>
+              <span>{isShared ? t.detail.shared : t.detail.share}</span>
             </button>
           )}
 
@@ -172,15 +202,15 @@ export default function RecipeDetail({
               type="button"
               disabled={readOnly}
               onClick={onEdit}
-              title={readOnly ? 'Editing resumes when back online' : 'Edit recipe'}
+              title={readOnly ? t.detail.onlineOnlyEdit : t.detail.edit}
               className={`inline-flex items-center gap-1.5 rounded-xl border border-border-warm bg-surface px-3.5 py-2 text-sm font-semibold text-ink transition ${
                 readOnly
                   ? 'cursor-not-allowed opacity-55'
                   : 'cursor-pointer hover:bg-sand'
               }`}
             >
-              <Edit3 className="h-4 w-4 text-terracotta" />
-              <span>Edit</span>
+              <Edit3 className="h-4 w-4 text-terracotta-accent" />
+              <span>{t.detail.edit}</span>
             </button>
           )}
 
@@ -192,40 +222,38 @@ export default function RecipeDetail({
                 type="button"
                 disabled={readOnly}
                 onClick={() => setConfirmDelete(true)}
-                title={
-                  readOnly ? 'Deleting resumes when back online' : 'Delete recipe'
-                }
-                className={`inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-surface px-3.5 py-2 text-sm font-semibold text-red-700 transition ${
+                title={readOnly ? t.detail.onlineOnlyDelete : t.detail.delete}
+                className={`inline-flex items-center gap-1.5 rounded-xl border border-danger-border bg-surface px-3.5 py-2 text-sm font-semibold text-danger-accent transition ${
                   readOnly
                     ? 'cursor-not-allowed opacity-55'
-                    : 'cursor-pointer hover:bg-red-50'
+                    : 'cursor-pointer hover:bg-danger-bg'
                 }`}
               >
                 <Trash2 className="h-4 w-4" />
-                <span>Delete</span>
+                <span>{t.detail.delete}</span>
               </button>
             ) : (
-              <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5">
-                <span className="text-xs font-semibold text-red-900">
-                  Delete permanently?
+              <div className="flex items-center gap-2 rounded-xl border border-danger-border bg-danger-bg px-3 py-1.5">
+                <span className="text-xs font-semibold text-danger-text">
+                  {t.detail.deleteConfirmPrompt}
                 </span>
                 <button
                   id="detail-confirm-delete-btn"
                   type="button"
                   disabled={deleting}
                   onClick={onDelete}
-                  className="cursor-pointer rounded-lg bg-red-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+                  className="cursor-pointer rounded-lg bg-danger-btn px-2.5 py-1 text-xs font-semibold text-white hover:bg-danger-btn-hover disabled:opacity-60"
                 >
-                  {deleting ? 'Deleting...' : 'Confirm'}
+                  {deleting ? t.detail.deleting : t.common.confirm}
                 </button>
                 <button
                   id="detail-cancel-delete-btn"
                   type="button"
                   disabled={deleting}
                   onClick={() => setConfirmDelete(false)}
-                  className="cursor-pointer rounded-lg px-2 py-1 text-xs font-medium text-red-900 hover:bg-red-100"
+                  className="cursor-pointer rounded-lg px-2 py-1 text-xs font-medium text-danger-text hover:bg-danger-border/40"
                 >
-                  Cancel
+                  {t.common.cancel}
                 </button>
               </div>
             ))}
@@ -293,21 +321,21 @@ export default function RecipeDetail({
             <div className="flex flex-wrap gap-2.5">
               {recipe.prep_time_minutes !== null && (
                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-paper px-3 py-1.5 font-medium text-ink">
-                  <Clock className="h-3.5 w-3.5 text-terracotta" />
-                  Prep {recipe.prep_time_minutes}m
+                  <Clock className="h-3.5 w-3.5 text-terracotta-accent" />
+                  {t.detail.prepTime(recipe.prep_time_minutes)}
                 </span>
               )}
               {recipe.cook_time_minutes !== null && (
                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-paper px-3 py-1.5 font-medium text-ink">
-                  <Utensils className="h-3.5 w-3.5 text-terracotta" />
-                  Cook {recipe.cook_time_minutes}m
+                  <Utensils className="h-3.5 w-3.5 text-terracotta-accent" />
+                  {t.detail.cookTime(recipe.cook_time_minutes)}
                 </span>
               )}
               {totalMinutes > 0 &&
                 recipe.prep_time_minutes !== null &&
                 recipe.cook_time_minutes !== null && (
                   <span className="inline-flex items-center rounded-lg bg-sand px-3 py-1.5 font-semibold text-ink">
-                    Total {totalMinutes}m
+                    {t.detail.totalTime(totalMinutes)}
                   </span>
                 )}
               {recipe.source_language && (
@@ -325,7 +353,7 @@ export default function RecipeDetail({
             >
               {recipe.servings !== null ? (
                 <>
-                  <Users className="h-3.5 w-3.5 text-terracotta" />
+                  <Users className="h-3.5 w-3.5 text-terracotta-accent" />
                   <button
                     id="detail-servings-dec"
                     type="button"
@@ -334,14 +362,15 @@ export default function RecipeDetail({
                         stepServings(prev ?? recipe.servings ?? 1, -1),
                       )
                     }
-                    aria-label="Decrease servings"
+                    aria-label={t.detail.decreaseServings}
                     className="cursor-pointer rounded-md p-1 text-muted hover:bg-sand hover:text-ink"
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
                   <span className="min-w-20 text-center font-mono font-semibold text-ink">
-                    {formatServingsValue(targetServings ?? recipe.servings)}{' '}
-                    servings
+                    {t.detail.servingsLabel(
+                      formatServingsValue(targetServings ?? recipe.servings),
+                    )}
                   </span>
                   <button
                     id="detail-servings-inc"
@@ -351,7 +380,7 @@ export default function RecipeDetail({
                         stepServings(prev ?? recipe.servings ?? 1, 1),
                       )
                     }
-                    aria-label="Increase servings"
+                    aria-label={t.detail.increaseServings}
                     className="cursor-pointer rounded-md p-1 text-muted hover:bg-sand hover:text-ink"
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -390,17 +419,19 @@ export default function RecipeDetail({
                     <button
                       type="button"
                       onClick={resetScale}
-                      title="Reset to original servings"
+                      title={t.detail.resetServingsTitle}
                       className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted hover:bg-sand hover:text-ink"
                     >
                       <RotateCcw className="h-3 w-3" />
-                      <span>Reset</span>
+                      <span>{t.detail.reset}</span>
                     </button>
                   )}
                 </>
               ) : (
                 <>
-                  <span className="font-medium text-muted">Scale:</span>
+                  <span className="font-medium text-muted">
+                    {t.detail.scaleLabel}
+                  </span>
                   {QUICK_SCALE_MULTIPLIERS.map((mult) => {
                     const active = Math.abs(scaleFactor - mult) < 0.01;
                     return (
@@ -430,10 +461,10 @@ export default function RecipeDetail({
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h3 className="font-serif text-xl font-semibold text-ink">
-                    Ingredients
+                    {t.detail.ingredientsTitle}
                   </h3>
                   {isScaled && (
-                    <span className="rounded-full bg-terracotta/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-terracotta-dark">
+                    <span className="rounded-full bg-terracotta/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-terracotta-accent">
                       {formatServingsValue(scaleFactor)}×
                     </span>
                   )}
@@ -442,13 +473,13 @@ export default function RecipeDetail({
                   <button
                     type="button"
                     onClick={() => setCheckedIngredientIds(new Set())}
-                    className="cursor-pointer text-xs font-medium text-terracotta hover:underline"
+                    className="cursor-pointer text-xs font-medium text-terracotta-accent hover:underline"
                   >
-                    Clear checks ({checkedIngredientIds.size})
+                    {t.detail.clearChecks(checkedIngredientIds.size)}
                   </button>
                 ) : onFilterByIngredient ? (
                   <span className="text-xs text-muted">
-                    Click ingredient to search
+                    {t.detail.clickToSearch}
                   </span>
                 ) : null}
               </div>
@@ -464,7 +495,7 @@ export default function RecipeDetail({
                       <button
                         type="button"
                         onClick={() => toggleIngredientCheck(ing.id)}
-                        aria-label={`Mark ${ing.base_name} as ready`}
+                        aria-label={t.detail.markReadyAria(ing.base_name)}
                         className={`mt-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full border transition ${
                           checked
                             ? 'border-olive bg-olive text-white'
@@ -480,7 +511,7 @@ export default function RecipeDetail({
                         }`}
                       >
                         <div className="flex flex-wrap items-baseline gap-2">
-                          <span className="min-w-16 font-mono text-xs font-semibold text-terracotta">
+                          <span className="min-w-16 font-mono text-xs font-semibold text-terracotta-accent">
                             {formatScaledQuantity(
                               ing.quantity,
                               ing.unit,
@@ -491,7 +522,7 @@ export default function RecipeDetail({
                             <button
                               type="button"
                               onClick={() => onFilterByIngredient(ing.base_name)}
-                              className="cursor-pointer rounded-md bg-sand px-2 py-0.5 font-mono text-xs font-medium text-ink transition hover:bg-olive/15 hover:text-olive"
+                              className="cursor-pointer rounded-md bg-sand px-2 py-0.5 font-mono text-xs font-medium text-ink transition hover:bg-olive/15 hover:text-olive-accent"
                             >
                               {ing.base_name}
                             </button>
@@ -506,7 +537,7 @@ export default function RecipeDetail({
                         )}
                       </div>
                       <span className="shrink-0 rounded-full border border-border-warm bg-surface px-2 py-0.5 text-[10px] font-medium text-muted">
-                        {CATEGORY_LABELS[ing.category]}
+                        {t.categories[ing.category]}
                       </span>
                     </li>
                   );
@@ -518,7 +549,7 @@ export default function RecipeDetail({
             <div className="space-y-6 lg:col-span-7">
               <div>
                 <h3 className="font-serif text-xl font-semibold text-ink">
-                  Preparation
+                  {t.detail.preparationTitle}
                 </h3>
                 {recipe.instructions.length > 0 ? (
                   <ol className="mt-4 space-y-4">
@@ -536,7 +567,7 @@ export default function RecipeDetail({
                   </ol>
                 ) : (
                   <p className="mt-3 text-sm text-muted">
-                    No preparation steps recorded yet.
+                    {t.detail.noSteps}
                   </p>
                 )}
               </div>
@@ -544,7 +575,7 @@ export default function RecipeDetail({
               {recipe.notes && (
                 <div className="rounded-2xl border border-border-warm bg-sand/60 p-5">
                   <h4 className="text-xs font-semibold tracking-wider text-muted uppercase">
-                    Kitchen Notes
+                    {t.detail.kitchenNotes}
                   </h4>
                   <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-ink">
                     {recipe.notes}
@@ -555,7 +586,7 @@ export default function RecipeDetail({
               {recipe.external_links.length > 0 && (
                 <div className="border-t border-border-warm pt-5">
                   <h4 className="text-xs font-semibold tracking-wider text-muted uppercase">
-                    External Links
+                    {t.detail.externalLinks}
                   </h4>
                   <div className="mt-2.5 flex flex-wrap gap-2">
                     {recipe.external_links.map((link, idx) => (
@@ -564,7 +595,7 @@ export default function RecipeDetail({
                         href={link.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-terracotta/50 hover:text-terracotta"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-terracotta/50 hover:text-terracotta-accent"
                       >
                         <ExternalLinkIcon className="h-3.5 w-3.5" />
                         <span>{link.label}</span>

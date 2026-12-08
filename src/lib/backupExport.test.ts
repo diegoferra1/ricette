@@ -30,6 +30,7 @@ describe('backupExport', () => {
         external_links: [{ label: 'Blog', url: 'https://example.com/ribollita' }],
         photo_path: 'u-1/r-1.webp',
         source_language: 'it',
+        is_favorite: true,
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-02T00:00:00Z',
         ingredients: [
@@ -54,6 +55,7 @@ describe('backupExport', () => {
     expect(payload.exported_at).toBe('2026-12-08T14:30:00.000Z');
     expect(payload.groups).toEqual(groups);
     expect(payload.recipes).toEqual(recipes);
+    expect(payload.recipes[0].is_favorite).toBe(true);
     expect(buildBackupFilename(fixedDate)).toBe('ricette-backup-2026-12-08.json');
   });
 });

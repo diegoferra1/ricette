@@ -39,6 +39,7 @@ function makeRecipe(
     external_links: [],
     photo_path: null,
     source_language: 'it',
+    is_favorite: false,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
     ingredients: [],
@@ -53,6 +54,7 @@ const sampleRecipes: RecipeWithRelations[] = [
     title: 'Pasta al Pomodoro',
     description: 'Fresh summer sauce with basil.',
     notes: 'Use sweet ripe tomatoes.',
+    is_favorite: true,
     updated_at: '2026-01-03T10:00:00Z',
     groups: [groupGrandma, groupWeeknight],
     ingredients: [
@@ -96,6 +98,7 @@ const sampleRecipes: RecipeWithRelations[] = [
     title: 'Spaghetti Aglio e Olio',
     description: 'Midnight pantry staple.',
     notes: 'Do not burn the garlic.',
+    is_favorite: false,
     updated_at: '2026-01-05T10:00:00Z',
     groups: [groupWeeknight],
     ingredients: [
@@ -139,6 +142,7 @@ const sampleRecipes: RecipeWithRelations[] = [
     title: 'Tiramisù della Nonna',
     description: 'Classic mascarpone dessert.',
     notes: 'Chill overnight.',
+    is_favorite: true,
     updated_at: '2026-01-02T10:00:00Z',
     groups: [groupGrandma],
     ingredients: [
@@ -176,6 +180,7 @@ describe('filterRecipes', () => {
     const byTitle = filterRecipes(sampleRecipes, {
       query: 'tiramisù',
       groupId: null,
+      favoritesOnly: false,
       ingredients: [],
       ingredientMatchMode: 'all',
     });
@@ -184,6 +189,7 @@ describe('filterRecipes', () => {
     const byNotes = filterRecipes(sampleRecipes, {
       query: 'burn the garlic',
       groupId: null,
+      favoritesOnly: false,
       ingredients: [],
       ingredientMatchMode: 'all',
     });
@@ -192,6 +198,7 @@ describe('filterRecipes', () => {
     const byIngDetail = filterRecipes(sampleRecipes, {
       query: 'pelato',
       groupId: null,
+      favoritesOnly: false,
       ingredients: [],
       ingredientMatchMode: 'all',
     });
@@ -202,16 +209,47 @@ describe('filterRecipes', () => {
     const res = filterRecipes(sampleRecipes, {
       query: '',
       groupId: 'g-grandma',
+      favoritesOnly: false,
       ingredients: [],
       ingredientMatchMode: 'all',
     });
     expect(res.map((m) => m.recipe.id)).toEqual(['r-1', 'r-3']);
   });
 
+  it('filters by favoritesOnly alone and composed with group, query, and ingredients', () => {
+    const onlyFavs = filterRecipes(sampleRecipes, {
+      query: '',
+      groupId: null,
+      favoritesOnly: true,
+      ingredients: [],
+      ingredientMatchMode: 'all',
+    });
+    expect(onlyFavs.map((m) => m.recipe.id)).toEqual(['r-1', 'r-3']);
+
+    const favsInWeeknight = filterRecipes(sampleRecipes, {
+      query: '',
+      groupId: 'g-weeknight',
+      favoritesOnly: true,
+      ingredients: [],
+      ingredientMatchMode: 'all',
+    });
+    expect(favsInWeeknight.map((m) => m.recipe.id)).toEqual(['r-1']);
+
+    const favsWithAglio = filterRecipes(sampleRecipes, {
+      query: '',
+      groupId: null,
+      favoritesOnly: true,
+      ingredients: ['aglio'],
+      ingredientMatchMode: 'all',
+    });
+    expect(favsWithAglio.map((m) => m.recipe.id)).toEqual(['r-1']);
+  });
+
   it('supports multi-ingredient ALL mode with partial substring matching', () => {
     const res = filterRecipes(sampleRecipes, {
       query: '',
       groupId: null,
+      favoritesOnly: false,
       ingredients: ['  Pomodoro ', 'AGLIO'],
       ingredientMatchMode: 'all',
     });
@@ -224,6 +262,7 @@ describe('filterRecipes', () => {
     const res = filterRecipes(sampleRecipes, {
       query: '',
       groupId: null,
+      favoritesOnly: false,
       ingredients: ['pomodoro', 'aglio'],
       ingredientMatchMode: 'any',
     });
@@ -236,6 +275,7 @@ describe('filterRecipes', () => {
     const res = filterRecipes(sampleRecipes, {
       query: 'pasta',
       groupId: 'g-weeknight',
+      favoritesOnly: false,
       ingredients: ['aglio'],
       ingredientMatchMode: 'all',
     });

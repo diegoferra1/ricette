@@ -2,7 +2,7 @@
 
 Personal & friends **Recipe Manager PWA** backed by Supabase (PostgreSQL, Auth, and private Storage), designed to stay completely free-tier friendly and safe to host in a public GitHub repository.
 
-## Features Implemented (Phase 1 – Phase 3)
+## Features Implemented (Phase 1 – Phase 4)
 
 - **Multi-Device Cloud Sync & Auth (`AuthContext`, `AuthView`):**
   - Email/password sign-in and account registration via Supabase Auth (with explicit subpath `emailRedirectTo` support and defensive URL normalization).
@@ -11,16 +11,27 @@ Personal & friends **Recipe Manager PWA** backed by Supabase (PostgreSQL, Auth, 
 - **Recipe & Many-to-Many Group CRUD (`supabaseStore.ts`, `RecipeForm`, `GroupsManagerModal`):**
   - Create, view, edit, and delete recipes with structured ingredients, ordered preparation steps, servings, prep/cook times, notes, and source language.
   - Organize recipes into multiple color-coded groups/collections (e.g. *Grandma's Recipes*, *TikTok*, *Weeknight*). Deleting a group keeps all recipes safe.
+- **Favorites (`is_favorite` Flag & Filter):**
+  - One-tap star toggle on recipe cards (`RecipeCard`) and recipe detail pages (`RecipeDetail`) backed by a dedicated `toggleFavorite` store method (`supabaseStore.ts` & `localDemoStore.ts`).
+  - **Favorites** filter pill with live recipe count in `SearchFilterBar`, composable with group pills, keyword search, and fridge ingredient filters.
+  - Backward-compatible with existing IndexedDB offline snapshots and v1 JSON backup exports/restores.
 - **Structured Ingredients & "What's in My Fridge" Search (`SearchFilterBar`, `recipeFilters.ts`):**
   - Ingredients store normalized lowercase singular `base_name`, `detail`, nullable `quantity` (for `"q.b."` / `"to taste"`), `unit`, and `category`.
-  - Filter by title/keyword, group pill, and one or more pantry/fridge ingredients with autocomplete chips and **Match ALL / Match ANY** toggle.
+  - Filter by title/keyword, favorites, group pill, and one or more pantry/fridge ingredients with autocomplete chips and **Match ALL / Match ANY** toggle.
 - **Zero-Cost BYO-LLM Import (`aiImport.ts`, `AiImportModal`, `BulkImportReview`):**
   - Supports both **Single Recipe Mode** and **Bulk Import (Multi) Mode** (send multiple recipe photos/texts across messages, say `DONE` / `FINITO` to generate `{ "mode": "multi", "recipes": [...] }`).
   - **Copy AI Prompt** copies standardized bilingual (**Italian & English**) prompts for ChatGPT, Gemini, or Claude with clipboard fallback.
   - **Import from AI JSON** uses a tolerant Zod parser and opens either the pre-filled form or the **Bulk Import Review Queue**.
-- **Cook Mode & Servings Scaler (`RecipeDetail`, `CookModeView`, `servingsScale.ts`, `useWakeLock`):**
+- **Cook Mode, Servings Scaler & Preset Step Timers (`RecipeDetail`, `CookModeView`, `stepTimers.ts`, `servingsScale.ts`, `useWakeLock`):**
   - Interactive servings stepper and multiplier presets (`½×`, `1×`, `1.5×`, `2×`, `3×`) that recalculate ingredient quantities live while leaving `"q.b."` / `"to taste"` untouched.
   - Checkable ingredients on both the recipe page and full-screen **Cook Mode**, plus focused step-by-step navigation (`Focus Step` / `All Steps`, keyboard `ArrowLeft`/`ArrowRight`/`Escape`), progress reset, and Screen Wake Lock keep-awake support.
+  - Bilingual (**Italian & English**) duration detector (`parseStepDurations`) detects step times (`15 min`, `10–12 minuti`, `1 ora`, `1h 30m`, `45 sec`, `45 secondi`, `2 ore`) and stages them in a **ready/paused state for manual start** — plus a manual **Add Timer** control, editable minutes/seconds and `-1m` / `-30s` / `+30s` / `+1m` adjustments before start or after reset, concurrent timers in a sticky dock (Start / Pause / Resume / Reset / Dismiss), and a gentle Web Audio API completion chime.
+- **Real Browser History & Back-Button Navigation (`routing.ts`, `useAppRoute.ts`):**
+  - Synchronizes app views (`library`, `detail`, `edit`, `cook`, `create`, `bulk-review`, and shared collection drill-down) with the History API (`pushState` / `replaceState` + `popstate`) while preserving GitHub Pages subpath routing (`import.meta.env.BASE_URL`) and `?share=<token>` links.
+  - Supports browser/PWA Back-button navigation and clean refresh/deep-link restoration.
+- **Warm Dark Mode & IT/EN Interface Toggle (`ThemeContext`, `I18nContext`, `PreferenceControls`):**
+  - Warm espresso/charcoal dark editorial palette in `src/index.css` with no-flash initialization in `index.html`, `prefers-color-scheme` default, `localStorage` persistence, and `<meta name="theme-color">` sync.
+  - Strongly typed **IT / EN** UI localization (`src/lib/i18n.ts`) defaulting from `navigator.language`, synced to `<html lang>`, while keeping user-authored recipe content and bilingual BYO-LLM prompts intact.
 - **Offline Recipe Cache (`offlineCache.ts`, `useOnlineStatus`):**
   - Stale-while-revalidate IndexedDB caching stores your latest synced recipes, groups, and cached recipe photos locally so your cookbook stays searchable and cookable even offline, then syncs automatically when reconnected.
 - **Sharing with Friends (`sharing.ts`, `ShareModal`, `SharedView`):**
@@ -28,7 +39,7 @@ Personal & friends **Recipe Manager PWA** backed by Supabase (PostgreSQL, Auth, 
   - Friends can open shared links without signing in, scale servings, use Cook Mode, or sign in to save a copy into their own recipe book.
 - **Full JSON Backup & Restore (`backupExport.ts`, `backupImport.ts`, `BackupRestoreModal`):**
   - One-click **Export JSON** downloads a `schema_version: 1` backup (`ricette-backup-YYYY-MM-DD.json`).
-  - **Restore** validates backup JSON, restores missing groups, and offers duplicate-skipping or import-all restoration.
+  - **Restore** validates backup JSON, restores missing groups, preserves `is_favorite` (defaulting legacy backups to `false`), and offers duplicate-skipping or import-all restoration.
 - **Compressed Photo Uploads (`imageCompression.ts`, `photoStorage.ts`):**
   - Client-side compression via lazy-loaded `browser-image-compression` (max 1080px, WebP, target ~150 KB, max 512 KB) stored in the private `recipe-photos` bucket (`<user_id>/<recipe_id>.webp`).
 
@@ -49,32 +60,40 @@ Personal & friends **Recipe Manager PWA** backed by Supabase (PostgreSQL, Auth, 
 ├── .env.example                    # Safe template for VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY
 ├── .github/workflows/deploy.yml    # Automated GitHub Pages build & deploy workflow
 ├── .gitignore                      # Excludes .env*, build outputs, node_modules
-├── index.html                      # App shell, fonts, PWA icons
+├── index.html                      # App shell, fonts, PWA icons & no-FOUC theme/locale init
 ├── public/                         # PWA icons (icon.svg, pwa-192x192.png, pwa-512x512.png, apple-touch-icon.png)
 ├── supabase/
-│   └── schema.sql                  # Full PostgreSQL schema, indexes, RLS policies, search/share RPCs & Storage policies
+│   └── schema.sql                  # Idempotent PostgreSQL schema (incl. is_favorite), indexes, RLS, RPCs & Storage
 ├── src/
 │   ├── components/
 │   │   ├── AiImportModal.tsx       # Single & Bulk Copy AI Prompt + tolerant JSON import
-│   │   ├── AuthView.tsx            # Supabase Email/Password sign-in & Local Demo Mode entry
+│   │   ├── AuthView.tsx            # Supabase Email/Password sign-in, Local Demo Mode & theme/lang controls
 │   │   ├── BackupRestoreModal.tsx  # Restore groups & recipes from backup JSON
 │   │   ├── BrandLogo.tsx           # Inline terracotta recipe book SVG mark
 │   │   ├── BulkImportReview.tsx    # Multi-import review queue, bulk group assignment & per-item editing
-│   │   ├── CookModeView.tsx        # Full-screen step-by-step Cook Mode with Wake Lock & scaler
+│   │   ├── CookModeView.tsx        # Full-screen Cook Mode with Wake Lock, scaler & preset step timers
 │   │   ├── GroupsManagerModal.tsx  # Create, edit, color-code, share, and delete groups
-│   │   ├── Header.tsx              # Navigation, Import AI, New Recipe, Restore, Export JSON, Offline badge, Sign Out
-│   │   ├── RecipeCard.tsx          # Library recipe card with photo/editorial cover & matched ingredient pills
-│   │   ├── RecipeDetail.tsx        # Cookbook detail view with scaler, checkable ingredients, Share & Cook Mode
+│   │   ├── Header.tsx              # Navigation, PreferenceControls, Import AI, New Recipe, Restore, Export, Sign Out
+│   │   ├── PreferenceControls.tsx  # Compact IT/EN and Warm Dark Mode toggles
+│   │   ├── RecipeCard.tsx          # Library recipe card with favorite toggle, cover & matched ingredient pills
+│   │   ├── RecipeDetail.tsx        # Cookbook detail view with scaler, favorite toggle, Share & Cook Mode
 │   │   ├── RecipeForm.tsx          # Create/Edit form with WebP photo compression & AI pre-fill
-│   │   ├── SearchFilterBar.tsx     # Search input, group filters, and multi-ingredient fridge chips
+│   │   ├── SearchFilterBar.tsx     # Search input, favorites & group pills, and fridge ingredient chips
 │   │   ├── ShareModal.tsx          # Create, copy, preview, reset, and revoke friend share links
 │   │   └── SharedView.tsx          # Public read-only shared recipe & collection viewer
 │   ├── contexts/
 │   │   ├── AuthContext.tsx         # Supabase Auth session, offline fallback cache session & demo mode provider
-│   │   └── authContextValue.ts
+│   │   ├── authContextValue.ts
+│   │   ├── I18nContext.tsx         # IT/EN locale persistence & dictionary provider
+│   │   ├── i18nContextValue.ts
+│   │   ├── ThemeContext.tsx        # Light/Warm Dark theme persistence & meta theme-color sync
+│   │   └── themeContextValue.ts
 │   ├── hooks/
+│   │   ├── useAppRoute.ts          # Browser History API route synchronization
 │   │   ├── useAuth.ts
+│   │   ├── useI18n.ts
 │   │   ├── useOnlineStatus.ts
+│   │   ├── useTheme.ts
 │   │   └── useWakeLock.ts
 │   ├── lib/
 │   │   ├── aiImport.ts             # Bilingual single & bulk AI prompts, Zod schemas, tolerant JSON parser
@@ -83,20 +102,23 @@ Personal & friends **Recipe Manager PWA** backed by Supabase (PostgreSQL, Auth, 
 │   │   ├── clipboard.ts            # Clipboard copy helper with execCommand fallback
 │   │   ├── dataStore.ts            # Shared DataStore interface
 │   │   ├── externalLinks.ts        # Link host label inference & URL validation
+│   │   ├── i18n.ts                 # Strongly typed IT/EN dictionary & locale detection
 │   │   ├── imageCompression.ts     # Lazy-loaded client-side WebP/1080px/~150KB compression
-│   │   ├── localDemoStore.ts       # localStorage demo store with bilingual samples
+│   │   ├── localDemoStore.ts       # localStorage demo store with bilingual samples & favorites
 │   │   ├── offlineCache.ts         # IndexedDB library snapshot & photo blob cache
 │   │   ├── photoStorage.ts         # Private Storage upload, cleanup & cached signed URLs
-│   │   ├── recipeFilters.ts        # Title, group, and multi-ingredient filtering & suggestions
+│   │   ├── recipeFilters.ts        # Title, favorites, group, and multi-ingredient filtering
+│   │   ├── routing.ts              # Subpath-aware URL query parsing & serialization helpers
 │   │   ├── servingsScale.ts        # Servings stepping & quantity scaling helpers
 │   │   ├── sharing.ts              # Friend share store, URL helpers & read-only fetcher
+│   │   ├── stepTimers.ts           # Bilingual IT/EN step duration parser, formatting & Web Audio chime
 │   │   ├── supabase.ts             # Supabase client with URL normalization
 │   │   └── supabaseStore.ts        # Live PostgreSQL + Storage DataStore implementation
 │   ├── types/
 │   │   └── recipe.ts               # Shared TypeScript domain & sharing models
-│   ├── App.tsx                     # Root application state, lazy views, offline cache & share routing
-│   ├── index.css                   # Tailwind CSS v4 entry & theme tokens
-│   └── main.tsx                    # React mount + AuthProvider + PWA service worker registration
+│   ├── App.tsx                     # Root application state, History routing, offline cache & share routing
+│   ├── index.css                   # Tailwind CSS v4 entry, light & warm dark theme tokens
+│   └── main.tsx                    # React mount + Theme/I18n/Auth providers + PWA registration
 ├── vite.config.ts                  # Vite, Tailwind, Rolldown code-splitting & PWA manifest
 └── vitest.config.ts                # Vitest configuration
 ```
@@ -108,11 +130,12 @@ Personal & friends **Recipe Manager PWA** backed by Supabase (PostgreSQL, Auth, 
 1. **Create a Supabase project** at [supabase.com](https://supabase.com).
 2. **Apply the database & storage schema:**
    - Open **SQL Editor** in your Supabase Dashboard.
-   - Paste the full contents of [`supabase/schema.sql`](supabase/schema.sql) and run it (re-run safely anytime — it is idempotent and includes the Phase 3 `share_links` table, `get_shared_resource` RPC, and shared photo Storage policy).
+   - Paste the full contents of [`supabase/schema.sql`](supabase/schema.sql) and run it (re-run safely anytime — it is idempotent and includes `is_favorite`, the `share_links` table, `get_shared_resource` RPC, and shared photo Storage policies).
+   - **Existing Supabase deployments:** If you set up Ricette earlier, re-run the updated [`supabase/schema.sql`](supabase/schema.sql) in the Supabase SQL Editor so the `is_favorite` column (`alter table public.recipes add column if not exists is_favorite ...`), its partial index, and the updated `search_recipes_by_ingredients` RPC are applied.
    - This creates:
-     - Tables: `public.recipes`, `public.recipe_ingredients`, `public.groups`, `public.recipe_groups`, `public.share_links`
+     - Tables: `public.recipes` (including `is_favorite`), `public.recipe_ingredients`, `public.groups`, `public.recipe_groups`, `public.share_links`
      - Triggers for `updated_at` timestamps and lowercase `base_name` normalization
-     - Indexes (`pg_trgm` + B-tree) for fast title, multi-ingredient, and token lookup
+     - Indexes (`pg_trgm` + B-tree + partial favorite index) for fast title, favorites, multi-ingredient, and token lookup
      - Strict per-user RLS policies on all tables
      - `public.search_recipes_by_ingredients(text[], boolean)` (`SECURITY INVOKER`) and `public.get_shared_resource(text)` (`SECURITY DEFINER`)
      - Private `recipe-photos` Storage bucket (512 KB cap; `image/webp`, `image/jpeg`, `image/png`) with owner + active-share RLS policies

@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useI18n } from '../hooks/useI18n';
 import {
   AI_BULK_RECIPE_IMPORT_PROMPT,
   AI_RECIPE_IMPORT_PROMPT,
@@ -43,6 +44,7 @@ export default function AiImportModal({
   onImportSuccess,
   onBulkImportSuccess,
 }: AiImportModalProps) {
+  const { t } = useI18n();
   const supportsBulk = Boolean(onBulkImportSuccess);
 
   const [promptMode, setPromptMode] = useState<AiPromptMode>('single');
@@ -153,17 +155,17 @@ export default function AiImportModal({
 
   const ctaLabel =
     parseResult?.ok && parseResult.mode === 'multi'
-      ? `Review Batch (${parseResult.valid.length})`
+      ? t.aiImport.reviewBatch(parseResult.valid.length)
       : promptMode === 'bulk' && supportsBulk
-        ? 'Review Batch Import'
-        : 'Import & Fill Recipe Form';
+        ? t.aiImport.reviewBatchImport
+        : t.aiImport.importAndFill;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="ai-import-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -172,24 +174,22 @@ export default function AiImportModal({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border-warm bg-paper px-5 py-4 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <Sparkles className="h-5 w-5 text-terracotta" />
+            <Sparkles className="h-5 w-5 text-terracotta-accent" />
             <div>
               <h2
                 id="ai-import-modal-title"
                 className="font-serif text-xl font-semibold text-ink"
               >
-                Zero-Cost AI Recipe Import
+                {t.aiImport.title}
               </h2>
-              <p className="text-xs text-muted">
-                Copy prompt into ChatGPT, Gemini, or Claude · Paste back JSON
-              </p>
+              <p className="text-xs text-muted">{t.aiImport.subtitle}</p>
             </div>
           </div>
           <button
             id="ai-modal-close-btn"
             type="button"
             onClick={onClose}
-            aria-label="Close AI import modal"
+            aria-label={t.aiImport.closeAria}
             className="cursor-pointer rounded-lg p-1.5 text-muted hover:bg-sand hover:text-ink"
           >
             <X className="h-5 w-5" />
@@ -212,7 +212,7 @@ export default function AiImportModal({
                       : 'text-muted hover:text-ink'
                   }`}
                 >
-                  Single Recipe
+                  {t.aiImport.singleRecipe}
                 </button>
                 <button
                   id="ai-mode-bulk-btn"
@@ -224,24 +224,24 @@ export default function AiImportModal({
                       : 'text-muted hover:text-ink'
                   }`}
                 >
-                  <Layers className="h-3.5 w-3.5 text-terracotta" />
-                  <span>Bulk Import (Multi)</span>
+                  <Layers className="h-3.5 w-3.5 text-terracotta-accent" />
+                  <span>{t.aiImport.bulkImport}</span>
                 </button>
               </div>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-[11px] font-semibold tracking-wider text-terracotta uppercase">
-                  Step 1 ·{' '}
+                <p className="text-[11px] font-semibold tracking-wider text-terracotta-accent uppercase">
+                  {t.aiImport.step1Prefix}{' '}
                   {supportsBulk && promptMode === 'bulk'
-                    ? 'Multi-Import Mode'
-                    : 'Single Recipe Mode'}
+                    ? t.aiImport.multiImportMode
+                    : t.aiImport.singleRecipeMode}
                 </p>
                 <p className="text-sm font-semibold text-ink">
                   {supportsBulk && promptMode === 'bulk'
-                    ? 'Collect multiple recipes in one chat, then export'
-                    : 'Copy standardized prompt (Italian & English)'}
+                    ? t.aiImport.collectMultipleTitle
+                    : t.aiImport.copyStandardPromptTitle}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -254,12 +254,12 @@ export default function AiImportModal({
                   {copiedPrompt ? (
                     <>
                       <Check className="h-3.5 w-3.5" />
-                      <span>Copied!</span>
+                      <span>{t.aiImport.copied}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5" />
-                      <span>Copy AI Prompt</span>
+                      <span>{t.aiImport.copyAiPrompt}</span>
                     </>
                   )}
                 </button>
@@ -269,7 +269,9 @@ export default function AiImportModal({
                   onClick={() => setShowPromptPreview((prev) => !prev)}
                   className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border-warm bg-surface px-2.5 py-2 text-xs font-medium text-ink hover:bg-sand"
                 >
-                  <span>{showPromptPreview ? 'Hide' : 'View'}</span>
+                  <span>
+                    {showPromptPreview ? t.aiImport.hide : t.aiImport.view}
+                  </span>
                   {showPromptPreview ? (
                     <ChevronUp className="h-3.5 w-3.5" />
                   ) : (
@@ -282,37 +284,45 @@ export default function AiImportModal({
             {supportsBulk && promptMode === 'bulk' && (
               <ol className="mt-3 grid gap-1.5 rounded-lg border border-border-warm bg-surface p-3 text-xs text-muted sm:grid-cols-3">
                 <li>
-                  <strong className="text-ink">1. Paste prompt</strong> in your
-                  AI chat.
-                </li>
-                <li>
-                  <strong className="text-ink">2. Send recipes</strong> one by
-                  one (photos or text).
+                  <strong className="text-ink">
+                    {t.aiImport.bulkStep1Strong}
+                  </strong>{' '}
+                  {t.aiImport.bulkStep1Rest}
                 </li>
                 <li>
                   <strong className="text-ink">
-                    3. Reply DONE / FINITO
+                    {t.aiImport.bulkStep2Strong}
                   </strong>{' '}
-                  &amp; paste JSON below.
+                  {t.aiImport.bulkStep2Rest}
+                </li>
+                <li>
+                  <strong className="text-ink">
+                    {t.aiImport.bulkStep3Strong}
+                  </strong>{' '}
+                  {t.aiImport.bulkStep3Rest}
                 </li>
               </ol>
             )}
 
             {copyFallbackNotice && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning-border bg-warning-bg px-3 py-2 text-xs text-warning-text">
                 <span>
-                  Automatic copy was blocked by your browser — press{' '}
-                  <kbd className="rounded bg-white px-1 font-mono">Ctrl+C</kbd>{' '}
+                  {t.aiImport.copyFallbackBefore}{' '}
+                  <kbd className="rounded border border-border-warm bg-surface px-1 font-mono text-ink">
+                    Ctrl+C
+                  </kbd>{' '}
                   /{' '}
-                  <kbd className="rounded bg-white px-1 font-mono">⌘C</kbd> to
-                  copy the selected prompt below.
+                  <kbd className="rounded border border-border-warm bg-surface px-1 font-mono text-ink">
+                    ⌘C
+                  </kbd>{' '}
+                  {t.aiImport.copyFallbackAfter}
                 </span>
                 <button
                   type="button"
                   onClick={selectPromptTextarea}
-                  className="cursor-pointer font-semibold text-terracotta hover:underline"
+                  className="cursor-pointer font-semibold text-terracotta-accent hover:underline"
                 >
-                  Select all
+                  {t.aiImport.selectAll}
                 </button>
               </div>
             )}
@@ -321,7 +331,7 @@ export default function AiImportModal({
               <textarea
                 ref={promptTextareaRef}
                 readOnly
-                aria-label="Standardized AI prompt"
+                aria-label={t.aiImport.promptAria}
                 value={activePrompt}
                 onFocus={(e) => {
                   e.target.select();
@@ -340,8 +350,7 @@ export default function AiImportModal({
                 htmlFor="ai-modal-json-textarea"
                 className="text-sm font-semibold text-ink"
               >
-                Step 2 · Paste AI response (fences &amp; prose stripped
-                automatically)
+                {t.aiImport.step2Label}
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {supportsBulk && promptMode === 'bulk' ? (
@@ -351,7 +360,7 @@ export default function AiImportModal({
                     onClick={() => handleLoadSample(SAMPLE_AI_BULK_OUTPUT)}
                     className="cursor-pointer rounded-lg border border-border-warm bg-paper px-2.5 py-1 text-xs font-medium text-ink hover:bg-sand"
                   >
-                    Try Bulk sample (3 recipes)
+                    {t.aiImport.tryBulkSample}
                   </button>
                 ) : (
                   <>
@@ -360,14 +369,14 @@ export default function AiImportModal({
                       onClick={() => handleLoadSample(SAMPLE_AI_OUTPUT_IT)}
                       className="cursor-pointer rounded-lg border border-border-warm bg-paper px-2.5 py-1 text-xs font-medium text-ink hover:bg-sand"
                     >
-                      Try Italian sample
+                      {t.aiImport.tryItalianSample}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleLoadSample(SAMPLE_AI_OUTPUT_EN)}
                       className="cursor-pointer rounded-lg border border-border-warm bg-paper px-2.5 py-1 text-xs font-medium text-ink hover:bg-sand"
                     >
-                      Try English sample
+                      {t.aiImport.tryEnglishSample}
                     </button>
                   </>
                 )}
@@ -378,7 +387,7 @@ export default function AiImportModal({
                     className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-warm bg-paper px-2.5 py-1 text-xs font-medium text-muted hover:bg-sand hover:text-ink"
                   >
                     <Trash2 className="h-3 w-3" />
-                    <span>Clear</span>
+                    <span>{t.aiImport.clear}</span>
                   </button>
                 )}
               </div>
@@ -396,43 +405,40 @@ export default function AiImportModal({
               rows={9}
               placeholder={
                 supportsBulk && promptMode === 'bulk'
-                  ? 'Paste the Multi-Import JSON ({ "mode": "multi", "recipes": [...] }) here...'
-                  : 'Paste the AI output here (⌘/Ctrl + Enter to import)...'
+                  ? t.aiImport.bulkPlaceholder
+                  : t.aiImport.singlePlaceholder
               }
               className="mt-2.5 w-full resize-y rounded-xl border border-border-warm bg-paper p-3 font-mono text-xs leading-relaxed text-ink placeholder:text-muted/70 focus:border-terracotta focus:outline-none"
             />
 
             {parseResult?.ok && parseResult.mode === 'single' && (
-              <div className="mt-3 flex items-start gap-2 rounded-xl border border-olive/30 bg-olive/10 px-3.5 py-2.5 text-xs text-olive">
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-olive/30 bg-olive/10 px-3.5 py-2.5 text-xs text-olive-accent">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
                   <p className="font-semibold">
-                    Valid recipe ready: &ldquo;{parseResult.data.title}&rdquo;
+                    {t.aiImport.validSingleReady(parseResult.data.title)}
                   </p>
                   <p className="opacity-90">
-                    {parseResult.data.ingredients.length} ingredients ·{' '}
-                    {parseResult.data.instructions.length} steps
+                    {t.aiImport.validSingleMeta(
+                      parseResult.data.ingredients.length,
+                      parseResult.data.instructions.length,
+                    )}
                   </p>
                 </div>
               </div>
             )}
 
             {parseResult?.ok && parseResult.mode === 'multi' && (
-              <div className="mt-3 flex items-start gap-2 rounded-xl border border-olive/30 bg-olive/10 px-3.5 py-2.5 text-xs text-olive">
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-olive/30 bg-olive/10 px-3.5 py-2.5 text-xs text-olive-accent">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
                   <p className="font-semibold">
-                    {parseResult.valid.length}{' '}
-                    {parseResult.valid.length === 1 ? 'recipe' : 'recipes'}{' '}
-                    ready to review
-                    {parseResult.invalid.length > 0
-                      ? ` · ${parseResult.invalid.length} need fixing`
-                      : ''}
+                    {t.aiImport.validMultiReady(
+                      parseResult.valid.length,
+                      parseResult.invalid.length,
+                    )}
                   </p>
-                  <p className="opacity-90">
-                    Next you can edit details, add photos, bulk-assign groups,
-                    and confirm before saving.
-                  </p>
+                  <p className="opacity-90">{t.aiImport.validMultiHint}</p>
                 </div>
               </div>
             )}
@@ -440,14 +446,14 @@ export default function AiImportModal({
             {parseResult && !parseResult.ok && (
               <div
                 role="alert"
-                className="mt-3 rounded-xl border border-red-200 bg-red-50/90 p-3.5 text-xs text-red-900"
+                className="mt-3 rounded-xl border border-danger-border bg-danger-bg p-3.5 text-xs text-danger-text"
               >
                 <div className="flex items-start gap-2">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-danger-accent" />
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{parseResult.error}</p>
                     {parseResult.issues.length > 0 && (
-                      <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-red-800">
+                      <ul className="mt-1.5 space-y-1 font-mono text-[11px] text-danger-accent">
                         {parseResult.issues.map((issue, idx) => (
                           <li key={`${issue.path}-${idx}`}>
                             <strong>{issue.path}:</strong> {issue.message}
@@ -469,7 +475,7 @@ export default function AiImportModal({
             onClick={onClose}
             className="cursor-pointer rounded-xl border border-border-warm bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-sand"
           >
-            Cancel
+            {t.aiImport.cancel}
           </button>
           <button
             id="ai-modal-import-btn"
@@ -477,7 +483,7 @@ export default function AiImportModal({
             onClick={handleImportClick}
             className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-ink px-4 py-2 text-sm font-semibold text-paper transition hover:bg-ink/90"
           >
-            <Sparkles className="h-4 w-4 text-terracotta" />
+            <Sparkles className="h-4 w-4 text-terracotta-accent" />
             <span>{ctaLabel}</span>
           </button>
         </div>

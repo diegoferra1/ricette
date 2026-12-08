@@ -56,6 +56,7 @@ interface DbRecipeRow {
   external_links: unknown;
   photo_path: string | null;
   source_language: string | null;
+  is_favorite?: boolean | null;
   created_at: string;
   updated_at: string;
   recipe_ingredients?: DbIngredientRow[];
@@ -134,6 +135,7 @@ function mapDbRecipeBase(row: DbRecipeRow): Recipe {
     external_links: parseExternalLinks(row.external_links),
     photo_path: row.photo_path ?? null,
     source_language: row.source_language ?? null,
+    is_favorite: Boolean(row.is_favorite),
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -276,6 +278,9 @@ export function createSupabaseStore(userId: string): DataStore {
           external_links: input.external_links,
           photo_path: null,
           source_language: input.source_language?.trim() || null,
+          ...(input.is_favorite !== undefined
+            ? { is_favorite: Boolean(input.is_favorite) }
+            : {}),
         })
         .select('id')
         .single();
@@ -393,6 +398,9 @@ export function createSupabaseStore(userId: string): DataStore {
             external_links: input.external_links,
             photo_path: nextPhotoPath,
             source_language: input.source_language?.trim() || null,
+            ...(input.is_favorite !== undefined
+              ? { is_favorite: Boolean(input.is_favorite) }
+              : {}),
           })
           .eq('id', recipeId);
 
@@ -483,6 +491,32 @@ export function createSupabaseStore(userId: string): DataStore {
       if (photoPath) {
         await removeRecipePhoto(photoPath);
       }
+    },
+
+    async toggleFavorite(recipeId: string, isFavorite: boolean) {
+      const supabase = getSupabaseClient();
+      const { data, error } = await supabase
+        .from('recipes')
+        .update({ is_favorite: isFavorite })
+        .eq('id', recipeId)
+        .select('is_favorite')
+        .single();
+
+      if (error) {
+        const msg = (error.message ?? '').toLowerCase();
+        if (
+          error.code === '42703' ||
+          error.code === 'PGRST204' ||
+          msg.includes('is_favorite')
+        ) {
+          throw new Error(
+            'Favorites require the latest Supabase schema. Please re-run supabase/schema.sql in your Supabase SQL Editor.',
+          );
+        }
+        throw new Error(`Could not update favorite: ${error.message}`);
+      }
+
+      return Boolean((data as { is_favorite?: boolean } | null)?.is_favorite);
     },
 
     async createGroup(input: GroupInput) {

@@ -25,7 +25,9 @@ import RecipeCard from './components/RecipeCard';
 import RecipeDetail from './components/RecipeDetail';
 import SearchFilterBar from './components/SearchFilterBar';
 import type { ShareModalTarget } from './components/ShareModal';
+import { useAppRoute } from './hooks/useAppRoute';
 import { useAuth } from './hooks/useAuth';
+import { useI18n } from './hooks/useI18n';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import type {
   BulkInvalidRecipeItem,
@@ -46,11 +48,10 @@ import {
   extractIngredientSuggestions,
   filterRecipes,
 } from './lib/recipeFilters';
+import type { AppRoute } from './lib/routing';
 import {
-  clearShareParamFromUrl,
   createDemoShareStore,
   createSupabaseShareStore,
-  parseShareTokenFromSearch,
   type ShareStore,
   type ShareTarget,
 } from './lib/sharing';
@@ -80,17 +81,10 @@ const RecipeForm = lazy(() => import('./components/RecipeForm'));
 const ShareModal = lazy(() => import('./components/ShareModal'));
 const SharedView = lazy(() => import('./components/SharedView'));
 
-type AppView =
-  | 'library'
-  | 'detail'
-  | 'create'
-  | 'edit'
-  | 'bulk-review'
-  | 'cook';
-
 const INITIAL_FILTERS: RecipeFilterCriteria = {
   query: '',
   groupId: null,
+  favoritesOnly: false,
   ingredients: [],
   ingredientMatchMode: 'all',
 };
@@ -99,7 +93,7 @@ function LazyLoadingFallback({ label }: { label: string }) {
   return (
     <div className="flex items-center justify-center py-16">
       <div className="flex items-center gap-2.5 rounded-2xl border border-border-warm bg-surface px-5 py-3 text-sm font-medium text-ink shadow-xs">
-        <Loader2 className="h-4 w-4 animate-spin text-terracotta" />
+        <Loader2 className="h-4 w-4 animate-spin text-terracotta-accent" />
         <span>{label}</span>
       </div>
     </div>
@@ -135,11 +129,14 @@ async function fetchPhotoAsFile(
 
 export default function App() {
   const { mode, user, offlineSession, signOut, exitDemoMode } = useAuth();
-  const [activeShareToken, setActiveShareToken] = useState<string | null>(() =>
-    typeof window !== 'undefined'
-      ? parseShareTokenFromSearch(window.location.search)
-      : null,
-  );
+  const { t } = useI18n();
+  const {
+    route,
+    pushRoute,
+    replaceRoute,
+    goBackOrFallback,
+    goBackFromShare,
+  } = useAppRoute();
 
   const shareUserId = user?.id ?? null;
   const canSaveSharedToLibrary =
@@ -156,7 +153,7 @@ export default function App() {
     photoUrl?: string,
   ) {
     if (!saveStoreForShare) {
-      throw new Error('Sign in or open Demo Mode to save recipes.');
+      throw new Error(t.app.saveSharedRequireAuth);
     }
     const existing = await saveStoreForShare.fetchAll();
     const existingGroupsByName = new Map<string, Group>(
@@ -210,7 +207,7 @@ export default function App() {
     photoUrls: Record<string, string>,
   ): Promise<{ imported: number; skipped: number }> {
     if (!saveStoreForShare) {
-      throw new Error('Sign in or open Demo Mode to save collections.');
+      throw new Error(t.app.saveCollectionRequireAuth);
     }
     const existing = await saveStoreForShare.fetchAll();
     const existingGroup = existing.groups.find(
@@ -267,19 +264,59 @@ export default function App() {
     return { imported, skipped };
   }
 
-  if (activeShareToken) {
+  if (route.kind === 'share') {
+    const shareToken = route.token;
     return (
-      <Suspense fallback={<LazyLoadingFallback label="Opening shared recipe..." />}>
+      <Suspense fallback={<LazyLoadingFallback label={t.app.openingShared} />}>
         <SharedView
-          key={activeShareToken}
-          token={activeShareToken}
+          key={shareToken}
+          token={shareToken}
+          selectedRecipeId={route.recipeId}
+          isCookMode={route.cook}
           canSaveToLibrary={canSaveSharedToLibrary}
+          onSelectGroupRecipe={(recipeId) =>
+            pushRoute({
+              kind: 'share',
+              token: shareToken,
+              recipeId,
+              cook: false,
+            })
+          }
+          onBackToCollection={() =>
+            goBackOrFallback({
+              kind: 'share',
+              token: shareToken,
+              recipeId: null,
+              cook: false,
+            })
+          }
+          onStartCookMode={(recipeId) =>
+            pushRoute({
+              kind: 'share',
+              token: shareToken,
+              recipeId,
+              cook: true,
+            })
+          }
+          onExitCookMode={() =>
+            goBackOrFallback({
+              kind: 'share',
+              token: shareToken,
+              recipeId: route.recipeId,
+              cook: false,
+            })
+          }
+          onInvalidRecipeId={() =>
+            replaceRoute({
+              kind: 'share',
+              token: shareToken,
+              recipeId: null,
+              cook: false,
+            })
+          }
           onSaveRecipeToLibrary={handleSaveSharedRecipe}
           onSaveCollectionToLibrary={handleSaveSharedCollection}
-          onExitShare={() => {
-            clearShareParamFromUrl();
-            setActiveShareToken(null);
-          }}
+          onExitShare={goBackFromShare}
         />
       </Suspense>
     );
@@ -289,9 +326,9 @@ export default function App() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-paper text-ink">
         <div className="flex items-center gap-3 rounded-2xl border border-border-warm bg-surface px-6 py-4 shadow-xs">
-          <BookOpen className="h-5 w-5 animate-pulse text-terracotta" />
+          <BookOpen className="h-5 w-5 animate-pulse text-terracotta-accent" />
           <span className="font-serif text-base font-medium">
-            Opening your recipe book...
+            {t.app.openingBook}
           </span>
         </div>
       </div>
@@ -306,8 +343,8 @@ export default function App() {
   const effectiveUserId = user?.id ?? offlineSession?.id ?? null;
   const effectiveEmail = user?.email ?? offlineSession?.email ?? null;
   const modeLabel = isDemo
-    ? 'Local Demo'
-    : (effectiveEmail ?? 'Signed in');
+    ? t.app.localDemo
+    : (effectiveEmail ?? t.app.signedIn);
 
   return (
     <AuthenticatedWorkspace
@@ -316,8 +353,17 @@ export default function App() {
       modeLabel={modeLabel}
       userId={effectiveUserId}
       readOnlyAccount={Boolean(offlineSession)}
-      onOpenSharePreview={(token) => setActiveShareToken(token)}
-      onSignOut={isDemo ? exitDemoMode : signOut}
+      route={route}
+      pushRoute={pushRoute}
+      replaceRoute={replaceRoute}
+      goBackOrFallback={goBackOrFallback}
+      onOpenSharePreview={(token) =>
+        pushRoute({ kind: 'share', token, recipeId: null, cook: false })
+      }
+      onSignOut={async () => {
+        replaceRoute({ kind: 'library' });
+        await (isDemo ? exitDemoMode() : signOut());
+      }}
     />
   );
 }
@@ -327,6 +373,10 @@ function AuthenticatedWorkspace({
   modeLabel,
   userId,
   readOnlyAccount,
+  route,
+  pushRoute,
+  replaceRoute,
+  goBackOrFallback,
   onOpenSharePreview,
   onSignOut,
 }: {
@@ -334,9 +384,14 @@ function AuthenticatedWorkspace({
   modeLabel: string;
   userId: string | null;
   readOnlyAccount: boolean;
+  route: AppRoute;
+  pushRoute: (next: AppRoute) => void;
+  replaceRoute: (next: AppRoute) => void;
+  goBackOrFallback: (fallback: AppRoute) => void;
   onOpenSharePreview: (token: string) => void;
   onSignOut: () => Promise<void> | void;
 }) {
+  const { locale, t } = useI18n();
   const isOnline = useOnlineStatus();
 
   const store: DataStore = useMemo(
@@ -363,9 +418,8 @@ function AuthenticatedWorkspace({
   const [usingOfflineCache, setUsingOfflineCache] = useState(false);
   const [lastCachedAt, setLastCachedAt] = useState<string | null>(null);
 
-  const [view, setView] = useState<AppView>('library');
-  const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null);
   const [cookSession, setCookSession] = useState<{
+    recipeId: string;
     targetServings: number | null;
     multiplier: number;
   } | null>(null);
@@ -386,6 +440,9 @@ function AuthenticatedWorkspace({
   const [groupsModalOpen, setGroupsModalOpen] = useState(false);
   const [shareTarget, setShareTarget] = useState<ShareModalTarget | null>(null);
   const [deletingRecipe, setDeletingRecipe] = useState(false);
+  const [togglingFavoriteIds, setTogglingFavoriteIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const offlinePhotoRevokeRef = useRef<(() => void) | null>(null);
 
@@ -449,7 +506,7 @@ function AuthenticatedWorkspace({
         setUsingOfflineCache(false);
       } catch (err) {
         setLoadError(
-          err instanceof Error ? err.message : 'Could not load your recipes.',
+          err instanceof Error ? err.message : t.app.loadErrorFallback,
         );
       } finally {
         setLoadingData(false);
@@ -481,9 +538,7 @@ function AuthenticatedWorkspace({
         setUsingOfflineCache(true);
         setLoadError(null);
       } else {
-        setLoadError(
-          'You are offline and no cached recipe library is available on this device yet.',
-        );
+        setLoadError(t.app.offlineNoCache);
       }
       setLoadingData(false);
       return;
@@ -524,13 +579,13 @@ function AuthenticatedWorkspace({
         setLoadError(null);
       } else {
         setLoadError(
-          err instanceof Error ? err.message : 'Could not load your recipes.',
+          err instanceof Error ? err.message : t.app.loadErrorFallback,
         );
       }
     } finally {
       setLoadingData(false);
     }
-  }, [isDemo, userId, store, readOnlyAccount]);
+  }, [isDemo, userId, store, readOnlyAccount, t.app.loadErrorFallback, t.app.offlineNoCache]);
 
   useEffect(() => {
     let cancelled = false;
@@ -554,7 +609,7 @@ function AuthenticatedWorkspace({
         } catch (err) {
           if (cancelled) return;
           setLoadError(
-            err instanceof Error ? err.message : 'Could not load your recipes.',
+            err instanceof Error ? err.message : t.app.loadErrorFallback,
           );
         } finally {
           if (!cancelled) {
@@ -593,9 +648,7 @@ function AuthenticatedWorkspace({
           setUsingOfflineCache(true);
           setLoadError(null);
         } else {
-          setLoadError(
-            'You are offline and no cached recipe library is available on this device yet.',
-          );
+          setLoadError(t.app.offlineNoCache);
         }
         setLoadingData(false);
         return;
@@ -639,7 +692,7 @@ function AuthenticatedWorkspace({
           setLoadError(null);
         } else {
           setLoadError(
-            err instanceof Error ? err.message : 'Could not load your recipes.',
+            err instanceof Error ? err.message : t.app.loadErrorFallback,
           );
         }
       } finally {
@@ -653,7 +706,7 @@ function AuthenticatedWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [isDemo, userId, store, readOnlyAccount]);
+  }, [isDemo, userId, store, readOnlyAccount, t.app.loadErrorFallback, t.app.offlineNoCache]);
 
   useEffect(() => {
     if (!isOnline && !isDemo) return;
@@ -684,7 +737,7 @@ function AuthenticatedWorkspace({
       usingOfflineCache
     ) {
       void hydrateLibrary().then(() => {
-        showToast('Back online — recipe library synced.');
+        showToast(t.app.backOnlineSynced);
       });
     }
   }, [
@@ -694,11 +747,58 @@ function AuthenticatedWorkspace({
     usingOfflineCache,
     hydrateLibrary,
     showToast,
+    t.app.backOnlineSynced,
   ]);
 
-  const selectedRecipe = useMemo(
-    () => recipes.find((r) => r.id === selectedRecipeId) ?? null,
-    [recipes, selectedRecipeId],
+  const selectedRecipe = useMemo(() => {
+    if (
+      route.kind === 'detail' ||
+      route.kind === 'edit' ||
+      route.kind === 'cook'
+    ) {
+      return recipes.find((r) => r.id === route.recipeId) ?? null;
+    }
+    return null;
+  }, [recipes, route]);
+
+  // Clean fallback when hydrating deep-linked routes with missing IDs or transient states
+  useEffect(() => {
+    if (loadingData) return;
+
+    if (
+      (route.kind === 'detail' ||
+        route.kind === 'edit' ||
+        route.kind === 'cook') &&
+      !selectedRecipe
+    ) {
+      replaceRoute({ kind: 'library' });
+      return;
+    }
+
+    if (route.kind === 'bulk-review' && !pendingBulkImport) {
+      replaceRoute({ kind: 'library' });
+      return;
+    }
+
+    if (readOnlyOffline) {
+      if (route.kind === 'create') {
+        replaceRoute({ kind: 'library' });
+      } else if (route.kind === 'edit') {
+        replaceRoute({ kind: 'detail', recipeId: route.recipeId });
+      }
+    }
+  }, [
+    loadingData,
+    route,
+    selectedRecipe,
+    pendingBulkImport,
+    readOnlyOffline,
+    replaceRoute,
+  ]);
+
+  const favoritesCount = useMemo(
+    () => recipes.reduce((count, r) => count + (r.is_favorite ? 1 : 0), 0),
+    [recipes],
   );
 
   const groupCounts = useMemo(() => {
@@ -768,7 +868,7 @@ function AuthenticatedWorkspace({
   ) {
     setPendingAiImport(aiImport);
     setFormKey((k) => k + 1);
-    setView('create');
+    pushRoute({ kind: 'create' });
   }
 
   async function handleSaveNewRecipe(input: RecipeSaveInput) {
@@ -778,9 +878,8 @@ function AuthenticatedWorkspace({
     persistSnapshotIfCloud(nextRecipes, groups);
     await resolveSinglePhoto(created.photo_path);
     setPendingAiImport(null);
-    setSelectedRecipeId(created.id);
-    setView('detail');
-    showToast(`Saved "${created.title}".`);
+    replaceRoute({ kind: 'detail', recipeId: created.id });
+    showToast(t.app.savedRecipe(created.title));
   }
 
   async function handleSaveBulkRecipeItem(input: RecipeSaveInput) {
@@ -806,9 +905,8 @@ function AuthenticatedWorkspace({
     setRecipes(nextRecipes);
     persistSnapshotIfCloud(nextRecipes, groups);
     await resolveSinglePhoto(updated.photo_path);
-    setSelectedRecipeId(updated.id);
-    setView('detail');
-    showToast(`Updated "${updated.title}".`);
+    goBackOrFallback({ kind: 'detail', recipeId: updated.id });
+    showToast(t.app.updatedRecipe(updated.title));
   }
 
   async function handleDeleteSelectedRecipe() {
@@ -831,16 +929,69 @@ function AuthenticatedWorkspace({
             ),
         ),
       );
-      setSelectedRecipeId(null);
-      setView('library');
-      showToast(`Deleted "${removedTitle}".`);
+      goBackOrFallback({ kind: 'library' });
+      showToast(t.app.deletedRecipe(removedTitle));
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : 'Could not delete recipe.',
+        err instanceof Error ? err.message : t.app.deleteError,
         'error',
       );
     } finally {
       setDeletingRecipe(false);
+    }
+  }
+
+  async function handleToggleFavorite(targetRecipe: RecipeWithRelations) {
+    if (readOnlyOffline || togglingFavoriteIds.has(targetRecipe.id)) {
+      return;
+    }
+
+    const nextFavorite = !targetRecipe.is_favorite;
+    setTogglingFavoriteIds((prev) => new Set(prev).add(targetRecipe.id));
+
+    // Optimistic update
+    const optimisticRecipes = recipes.map((item) =>
+      item.id === targetRecipe.id
+        ? { ...item, is_favorite: nextFavorite }
+        : item,
+    );
+    setRecipes(optimisticRecipes);
+
+    try {
+      const persisted = await store.toggleFavorite(targetRecipe.id, nextFavorite);
+      setRecipes((prev) => {
+        const synced = prev.map((item) =>
+          item.id === targetRecipe.id
+            ? { ...item, is_favorite: persisted }
+            : item,
+        );
+        persistSnapshotIfCloud(synced, groups);
+        return synced;
+      });
+      showToast(
+        persisted
+          ? t.app.favoriteAdded(targetRecipe.title)
+          : t.app.favoriteRemoved(targetRecipe.title),
+      );
+    } catch (err) {
+      // Rollback on failure
+      setRecipes((prev) =>
+        prev.map((item) =>
+          item.id === targetRecipe.id
+            ? { ...item, is_favorite: targetRecipe.is_favorite }
+            : item,
+        ),
+      );
+      showToast(
+        err instanceof Error ? err.message : t.app.favoriteError,
+        'error',
+      );
+    } finally {
+      setTogglingFavoriteIds((prev) => {
+        const next = new Set(prev);
+        next.delete(targetRecipe.id);
+        return next;
+      });
     }
   }
 
@@ -853,7 +1004,7 @@ function AuthenticatedWorkspace({
       persistSnapshotIfCloud(recipes, next);
       return next;
     });
-    showToast(`Group "${created.name}" created.`);
+    showToast(t.app.groupCreated(created.name));
     return created;
   }
 
@@ -874,7 +1025,7 @@ function AuthenticatedWorkspace({
     setGroups(nextGroups);
     setRecipes(nextRecipes);
     persistSnapshotIfCloud(nextRecipes, nextGroups);
-    showToast(`Updated group "${updated.name}".`);
+    showToast(t.app.groupUpdated(updated.name));
     return updated;
   }
 
@@ -896,7 +1047,7 @@ function AuthenticatedWorkspace({
     setFilters((prev) =>
       prev.groupId === groupId ? { ...prev, groupId: null } : prev,
     );
-    showToast('Group deleted (recipes kept safely).');
+    showToast(t.app.groupDeleted);
   }
 
   async function handleCreateBackupGroupSilent(
@@ -924,27 +1075,18 @@ function AuthenticatedWorkspace({
     failedRecipes: number;
   }) {
     setRestoreModalOpen(false);
-    setView('library');
+    if (route.kind !== 'library') {
+      goBackOrFallback({ kind: 'library' });
+    }
     void hydrateLibrary();
 
-    const parts: string[] = [
-      `Restored ${summary.importedRecipes} ${summary.importedRecipes === 1 ? 'recipe' : 'recipes'}`,
-    ];
-    if (summary.createdGroups > 0) {
-      parts.push(
-        `and ${summary.createdGroups} ${summary.createdGroups === 1 ? 'group' : 'groups'}`,
-      );
-    }
-    const extra: string[] = [];
-    if (summary.skippedRecipes > 0) {
-      extra.push(`${summary.skippedRecipes} skipped`);
-    }
-    if (summary.failedRecipes > 0) {
-      extra.push(`${summary.failedRecipes} failed`);
-    }
-    const suffix = extra.length > 0 ? ` (${extra.join(', ')})` : '.';
     showToast(
-      `${parts.join(' ')}${suffix}`,
+      t.app.restoredToast(
+        summary.importedRecipes,
+        summary.createdGroups,
+        summary.skippedRecipes,
+        summary.failedRecipes,
+      ),
       summary.failedRecipes > 0 ? 'error' : 'success',
     );
   }
@@ -974,30 +1116,29 @@ function AuthenticatedWorkspace({
         : { resourceType: 'group', groupId: target.id };
     const next = await shareStore.regenerateShareLink(shareId, shareTargetInput);
     setShareLinks((prev) => [next, ...prev.filter((l) => l.id !== shareId)]);
-    showToast('Share link reset — previous link revoked.');
+    showToast(t.app.shareResetToast);
     return next;
   }
 
   async function handleRevokeShareLink(shareId: string) {
     await shareStore.revokeShareLink(shareId);
     setShareLinks((prev) => prev.filter((l) => l.id !== shareId));
-    showToast('Share link revoked.');
+    showToast(t.app.shareRevokedToast);
   }
 
   function handleExportJson() {
     downloadBackupJson(groups, recipes);
-    showToast(
-      `Exported ${recipes.length} ${recipes.length === 1 ? 'recipe' : 'recipes'} to JSON.`,
-    );
+    showToast(t.app.exportedToast(recipes.length));
   }
 
   async function handleResetDemo() {
     resetDemoData();
     setFilters(INITIAL_FILTERS);
-    setSelectedRecipeId(null);
-    setView('library');
+    if (route.kind !== 'library') {
+      replaceRoute({ kind: 'library' });
+    }
     await hydrateLibrary();
-    showToast('Demo cookbook restored.');
+    showToast(t.app.demoRestoredToast);
   }
 
   function handleFilterByIngredientFromDetail(baseName: string) {
@@ -1007,13 +1148,30 @@ function AuthenticatedWorkspace({
         ? prev.ingredients
         : [...prev.ingredients, baseName],
     }));
-    setView('library');
+    goBackOrFallback({ kind: 'library' });
   }
 
   function handleSelectGroupFromDetail(groupId: string) {
     setFilters((prev) => ({ ...prev, groupId }));
-    setView('library');
+    goBackOrFallback({ kind: 'library' });
   }
+
+  const effectiveCookSession =
+    route.kind === 'cook' && selectedRecipe
+      ? cookSession && cookSession.recipeId === selectedRecipe.id
+        ? cookSession
+        : {
+            recipeId: selectedRecipe.id,
+            targetServings: selectedRecipe.servings,
+            multiplier: 1,
+          }
+      : null;
+
+  const isHydratingDeepLink =
+    loadingData &&
+    (route.kind === 'detail' ||
+      route.kind === 'edit' ||
+      route.kind === 'cook');
 
   return (
     <div className="min-h-screen bg-paper text-ink">
@@ -1028,7 +1186,9 @@ function AuthenticatedWorkspace({
           setPendingAiImport(null);
           setPendingBulkImport(null);
           setCookSession(null);
-          setView('library');
+          if (route.kind !== 'library') {
+            goBackOrFallback({ kind: 'library' });
+          }
         }}
         onOpenAiImport={() => setHeaderAiModalOpen(true)}
         onNewRecipe={() => openNewRecipe(null)}
@@ -1041,15 +1201,16 @@ function AuthenticatedWorkspace({
         {usingOfflineCache && !loadingData && (
           <div
             id="offline-cache-banner"
-            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 shadow-xs sm:text-sm"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning-border bg-warning-bg px-4 py-3 text-xs text-warning-text shadow-xs sm:text-sm"
           >
             <div className="flex items-center gap-2.5">
-              <WifiOff className="h-4 w-4 shrink-0 text-amber-800" />
+              <WifiOff className="h-4 w-4 shrink-0 text-warning-accent" />
               <span>
-                Offline mode — viewing your cached library synced{' '}
-                <strong>{formatCachedTimestamp(lastCachedAt)}</strong>. Search,
-                servings scaling, Cook Mode, and Export JSON work offline;
-                editing resumes once reconnected.
+                {t.app.offlineBannerBefore}{' '}
+                <strong>
+                  {formatCachedTimestamp(lastCachedAt, undefined, locale)}
+                </strong>
+                {t.app.offlineBannerAfter}
               </span>
             </div>
             {isOnline && !readOnlyAccount && (
@@ -1058,10 +1219,10 @@ function AuthenticatedWorkspace({
                 onClick={() => {
                   void hydrateLibrary();
                 }}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-950"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-warning-btn px-3 py-1.5 text-xs font-semibold text-white hover:bg-warning-btn-hover"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                <span>Sync now</span>
+                <span>{t.app.syncNow}</span>
               </button>
             )}
           </div>
@@ -1070,10 +1231,10 @@ function AuthenticatedWorkspace({
         {loadError && (
           <div
             role="alert"
-            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger-border bg-danger-bg p-4 text-sm text-danger-text"
           >
             <div className="flex items-center gap-2.5">
-              <AlertCircle className="h-4 w-4 shrink-0 text-red-700" />
+              <AlertCircle className="h-4 w-4 shrink-0 text-danger-accent" />
               <span>{loadError}</span>
             </div>
             <button
@@ -1081,16 +1242,22 @@ function AuthenticatedWorkspace({
               onClick={() => {
                 void hydrateLibrary();
               }}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-danger-btn px-3 py-1.5 text-xs font-semibold text-white hover:bg-danger-btn-hover"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              <span>Retry</span>
+              <span>{t.common.retry}</span>
             </button>
           </div>
         )}
 
-        {view === 'create' && (
-          <Suspense fallback={<LazyLoadingFallback label="Loading editor..." />}>
+        {isHydratingDeepLink && (
+          <LazyLoadingFallback label={t.app.openingBook} />
+        )}
+
+        {route.kind === 'create' && !readOnlyOffline && (
+          <Suspense
+            fallback={<LazyLoadingFallback label={t.app.loadingEditor} />}
+          >
             <RecipeForm
               key={`create-${formKey}`}
               initialAiImport={pendingAiImport}
@@ -1099,14 +1266,16 @@ function AuthenticatedWorkspace({
               onSave={handleSaveNewRecipe}
               onCancel={() => {
                 setPendingAiImport(null);
-                setView('library');
+                goBackOrFallback({ kind: 'library' });
               }}
             />
           </Suspense>
         )}
 
-        {view === 'edit' && selectedRecipe && (
-          <Suspense fallback={<LazyLoadingFallback label="Loading editor..." />}>
+        {route.kind === 'edit' && selectedRecipe && !readOnlyOffline && (
+          <Suspense
+            fallback={<LazyLoadingFallback label={t.app.loadingEditor} />}
+          >
             <RecipeForm
               key={`edit-${selectedRecipe.id}`}
               initialRecipe={selectedRecipe}
@@ -1118,12 +1287,17 @@ function AuthenticatedWorkspace({
               groups={groups}
               onQuickCreateGroup={handleCreateGroup}
               onSave={handleSaveEditedRecipe}
-              onCancel={() => setView('detail')}
+              onCancel={() =>
+                goBackOrFallback({
+                  kind: 'detail',
+                  recipeId: selectedRecipe.id,
+                })
+              }
             />
           </Suspense>
         )}
 
-        {view === 'detail' && selectedRecipe && (
+        {route.kind === 'detail' && selectedRecipe && (
           <RecipeDetail
             key={selectedRecipe.id}
             recipe={selectedRecipe}
@@ -1132,15 +1306,24 @@ function AuthenticatedWorkspace({
                 ? photoUrls[selectedRecipe.photo_path]
                 : undefined
             }
-            onBack={() => setView('library')}
-            onEdit={() => setView('edit')}
+            onBack={() => goBackOrFallback({ kind: 'library' })}
+            onEdit={() =>
+              pushRoute({ kind: 'edit', recipeId: selectedRecipe.id })
+            }
             onDelete={handleDeleteSelectedRecipe}
             deleting={deletingRecipe}
+            onToggleFavorite={() => {
+              void handleToggleFavorite(selectedRecipe);
+            }}
+            togglingFavorite={togglingFavoriteIds.has(selectedRecipe.id)}
             onFilterByIngredient={handleFilterByIngredientFromDetail}
             onSelectGroup={handleSelectGroupFromDetail}
             onStartCookMode={(scaleState) => {
-              setCookSession(scaleState);
-              setView('cook');
+              setCookSession({
+                recipeId: selectedRecipe.id,
+                ...scaleState,
+              });
+              pushRoute({ kind: 'cook', recipeId: selectedRecipe.id });
             }}
             onOpenShare={() =>
               setShareTarget({
@@ -1154,9 +1337,9 @@ function AuthenticatedWorkspace({
           />
         )}
 
-        {view === 'cook' && selectedRecipe && cookSession && (
+        {route.kind === 'cook' && selectedRecipe && effectiveCookSession && (
           <Suspense
-            fallback={<LazyLoadingFallback label="Starting Cook Mode..." />}
+            fallback={<LazyLoadingFallback label={t.app.startingCookMode} />}
           >
             <CookModeView
               recipe={selectedRecipe}
@@ -1165,16 +1348,21 @@ function AuthenticatedWorkspace({
                   ? photoUrls[selectedRecipe.photo_path]
                   : undefined
               }
-              initialServings={cookSession.targetServings}
-              initialMultiplier={cookSession.multiplier}
-              onExit={() => setView('detail')}
+              initialServings={effectiveCookSession.targetServings}
+              initialMultiplier={effectiveCookSession.multiplier}
+              onExit={() =>
+                goBackOrFallback({
+                  kind: 'detail',
+                  recipeId: selectedRecipe.id,
+                })
+              }
             />
           </Suspense>
         )}
 
-        {view === 'bulk-review' && pendingBulkImport && (
+        {route.kind === 'bulk-review' && pendingBulkImport && (
           <Suspense
-            fallback={<LazyLoadingFallback label="Loading Bulk Review..." />}
+            fallback={<LazyLoadingFallback label={t.app.loadingBulkReview} />}
           >
             <BulkImportReview
               key={`bulk-${bulkReviewKey}`}
@@ -1186,29 +1374,25 @@ function AuthenticatedWorkspace({
               onSaveRecipe={handleSaveBulkRecipeItem}
               onCancel={() => {
                 setPendingBulkImport(null);
-                setView('library');
+                goBackOrFallback({ kind: 'library' });
               }}
               onComplete={(savedCount) => {
                 setPendingBulkImport(null);
-                setView('library');
-                showToast(
-                  `Imported ${savedCount} ${savedCount === 1 ? 'recipe' : 'recipes'} into your library.`,
-                );
+                goBackOrFallback({ kind: 'library' });
+                showToast(t.app.bulkImportedToast(savedCount));
               }}
             />
           </Suspense>
         )}
 
-        {(view === 'library' ||
-          ((view === 'detail' || view === 'edit' || view === 'cook') &&
-            !selectedRecipe) ||
-          (view === 'bulk-review' && !pendingBulkImport)) && (
+        {route.kind === 'library' && (
           <div className="space-y-6">
             <SearchFilterBar
               criteria={filters}
               onChange={setFilters}
               groups={groups}
               groupCounts={groupCounts}
+              favoritesCount={favoritesCount}
               totalRecipesCount={recipes.length}
               filteredCount={filteredMatches.length}
               ingredientSuggestions={ingredientSuggestions}
@@ -1226,15 +1410,14 @@ function AuthenticatedWorkspace({
               </div>
             ) : recipes.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border-warm bg-surface/75 p-10 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-sand text-terracotta">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-sand text-terracotta-accent">
                   <BookOpen className="h-6 w-6" />
                 </div>
                 <h2 className="mt-4 font-serif text-2xl font-semibold text-ink">
-                  Your recipe book is empty
+                  {t.app.emptyBookTitle}
                 </h2>
                 <p className="mx-auto mt-2 max-w-md text-sm text-muted">
-                  Add your first recipe manually, import via AI JSON, or restore
-                  from an exported Ricette backup.
+                  {t.app.emptyBookSubtitle}
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-3">
                   <button
@@ -1243,8 +1426,8 @@ function AuthenticatedWorkspace({
                     onClick={() => setHeaderAiModalOpen(true)}
                     className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border-warm bg-paper px-4 py-2.5 text-sm font-semibold text-ink hover:bg-sand disabled:opacity-50"
                   >
-                    <Sparkles className="h-4 w-4 text-terracotta" />
-                    <span>Import from AI JSON</span>
+                    <Sparkles className="h-4 w-4 text-terracotta-accent" />
+                    <span>{t.app.importAiJson}</span>
                   </button>
                   <button
                     type="button"
@@ -1253,7 +1436,7 @@ function AuthenticatedWorkspace({
                     className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-terracotta px-4 py-2.5 text-sm font-semibold text-white hover:bg-terracotta-dark disabled:opacity-50"
                   >
                     <Plus className="h-4 w-4" />
-                    <span>New Recipe</span>
+                    <span>{t.app.newRecipe}</span>
                   </button>
                   <button
                     type="button"
@@ -1262,7 +1445,7 @@ function AuthenticatedWorkspace({
                     className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border-warm bg-surface px-4 py-2.5 text-sm font-medium text-ink hover:bg-sand disabled:opacity-50"
                   >
                     <Upload className="h-4 w-4 text-muted" />
-                    <span>Restore Backup</span>
+                    <span>{t.app.restoreBackup}</span>
                   </button>
                   {isDemo && (
                     <button
@@ -1273,7 +1456,7 @@ function AuthenticatedWorkspace({
                       className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border-warm bg-surface px-4 py-2.5 text-sm font-medium text-muted hover:bg-sand hover:text-ink"
                     >
                       <RefreshCw className="h-4 w-4" />
-                      <span>Restore Demo Recipes</span>
+                      <span>{t.app.restoreDemo}</span>
                     </button>
                   )}
                 </div>
@@ -1281,18 +1464,17 @@ function AuthenticatedWorkspace({
             ) : filteredMatches.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border-warm bg-surface/75 p-10 text-center">
                 <h2 className="font-serif text-xl font-semibold text-ink">
-                  No recipes match these filters
+                  {t.app.noMatchesTitle}
                 </h2>
                 <p className="mt-2 text-sm text-muted">
-                  Try removing an ingredient chip, switching from Match ALL to
-                  Match ANY, or clearing your search query.
+                  {t.app.noMatchesSubtitle}
                 </p>
                 <button
                   type="button"
                   onClick={() => setFilters(INITIAL_FILTERS)}
                   className="mt-4 cursor-pointer rounded-xl bg-ink px-4 py-2 text-sm font-semibold text-paper hover:bg-ink/90"
                 >
-                  Clear all filters
+                  {t.app.clearAllFilters}
                 </button>
               </div>
             ) : (
@@ -1308,9 +1490,13 @@ function AuthenticatedWorkspace({
                     }
                     matchedIngredients={matchedIngredients}
                     onSelect={(chosen) => {
-                      setSelectedRecipeId(chosen.id);
-                      setView('detail');
+                      pushRoute({ kind: 'detail', recipeId: chosen.id });
                     }}
+                    onToggleFavorite={(chosen) => {
+                      void handleToggleFavorite(chosen);
+                    }}
+                    togglingFavorite={togglingFavoriteIds.has(recipe.id)}
+                    readOnly={readOnlyOffline}
                   />
                 ))}
               </div>
@@ -1333,7 +1519,7 @@ function AuthenticatedWorkspace({
               setPendingAiImport(null);
               setPendingBulkImport({ valid, invalid });
               setBulkReviewKey((k) => k + 1);
-              setView('bulk-review');
+              pushRoute({ kind: 'bulk-review' });
             }}
           />
         </Suspense>
@@ -1404,20 +1590,20 @@ function AuthenticatedWorkspace({
           role="status"
           className={`fixed right-5 bottom-5 z-50 flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${
             toast.tone === 'error'
-              ? 'border-red-200 bg-red-50 text-red-900'
+              ? 'border-danger-border bg-danger-bg text-danger-text'
               : 'border-olive/30 bg-surface text-ink'
           }`}
         >
           {toast.tone === 'error' ? (
-            <AlertCircle className="h-4 w-4 text-red-700" />
+            <AlertCircle className="h-4 w-4 text-danger-accent" />
           ) : (
-            <CheckCircle2 className="h-4 w-4 text-olive" />
+            <CheckCircle2 className="h-4 w-4 text-olive-accent" />
           )}
           <span>{toast.message}</span>
           <button
             type="button"
             onClick={() => setToast(null)}
-            aria-label="Dismiss notification"
+            aria-label={t.app.dismissNotification}
             className="ml-1 cursor-pointer rounded p-0.5 text-muted hover:text-ink"
           >
             <X className="h-3.5 w-3.5" />

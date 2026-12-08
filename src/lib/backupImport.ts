@@ -27,6 +27,7 @@ export interface BackupRecipeDraft {
   prep_time_minutes: number | null;
   cook_time_minutes: number | null;
   source_language: string | null;
+  is_favorite: boolean;
   ingredients: RecipeIngredientInput[];
   instructions: string[];
   notes: string | null;
@@ -285,6 +286,7 @@ export function parseBackupJson(rawText: string): BackupParseResult {
       prep_time_minutes: asNonNegativeIntOrNull(r.prep_time_minutes),
       cook_time_minutes: asNonNegativeIntOrNull(r.cook_time_minutes),
       source_language: sourceLanguage,
+      is_favorite: r.is_favorite === true,
       ingredients,
       instructions,
       notes: asNonEmptyString(r.notes),

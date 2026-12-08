@@ -13,7 +13,10 @@ export function createBackupPayload(
     schema_version: 1,
     exported_at: now.toISOString(),
     groups,
-    recipes,
+    recipes: recipes.map((recipe) => ({
+      ...recipe,
+      is_favorite: Boolean(recipe.is_favorite),
+    })),
   };
 }
 

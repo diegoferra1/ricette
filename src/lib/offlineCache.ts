@@ -1,4 +1,5 @@
 import type { Group, RecipeWithRelations } from '../types/recipe';
+import type { Locale } from './i18n';
 
 const DB_NAME = 'ricette_offline_cache_v1';
 const DB_VERSION = 1;
@@ -18,6 +19,15 @@ interface OfflinePhotoEntry {
   userId: string;
   blob: Blob;
   cachedAt: string;
+}
+
+export function normalizeOfflineRecipes(
+  recipes: RecipeWithRelations[],
+): RecipeWithRelations[] {
+  return recipes.map((recipe) => ({
+    ...recipe,
+    is_favorite: Boolean(recipe.is_favorite),
+  }));
 }
 
 export function isIndexedDbAvailable(): boolean {
@@ -120,7 +130,10 @@ export async function readOfflineSnapshot(
     ) {
       return null;
     }
-    return result;
+    return {
+      ...result,
+      recipes: normalizeOfflineRecipes(result.recipes),
+    };
   }, null);
 }
 
@@ -338,25 +351,27 @@ export async function clearOfflineCacheForUser(userId: string): Promise<void> {
 export function formatCachedTimestamp(
   iso: string | null,
   now: Date = new Date(),
+  locale: Locale = 'en',
 ): string {
-  if (!iso) return 'unknown time';
+  const isIt = locale === 'it';
+  if (!iso) return isIt ? 'data sconosciuta' : 'unknown time';
   const parsed = new Date(iso);
   const timeMs = parsed.getTime();
-  if (Number.isNaN(timeMs)) return 'unknown time';
+  if (Number.isNaN(timeMs)) return isIt ? 'data sconosciuta' : 'unknown time';
 
   const diffSeconds = Math.max(0, Math.floor((now.getTime() - timeMs) / 1000));
   if (diffSeconds < 60) {
-    return 'just now';
+    return isIt ? 'poco fa' : 'just now';
   }
   const diffMinutes = Math.floor(diffSeconds / 60);
   if (diffMinutes < 60) {
-    return `${diffMinutes}m ago`;
+    return isIt ? `${diffMinutes}m fa` : `${diffMinutes}m ago`;
   }
   const diffHours = Math.floor(diffMinutes / 60);
   if (diffHours < 24) {
-    return `${diffHours}h ago`;
+    return isIt ? `${diffHours}h fa` : `${diffHours}h ago`;
   }
-  return parsed.toLocaleDateString('en-US', {
+  return parsed.toLocaleDateString(isIt ? 'it-IT' : 'en-US', {
     month: 'short',
     day: 'numeric',
   });

@@ -14,6 +14,7 @@ export interface DataStore {
     input: RecipeSaveInput,
   ): Promise<RecipeWithRelations>;
   deleteRecipe(recipeId: string, photoPath: string | null): Promise<void>;
+  toggleFavorite(recipeId: string, isFavorite: boolean): Promise<boolean>;
   createGroup(input: GroupInput): Promise<Group>;
   updateGroup(groupId: string, input: GroupInput): Promise<Group>;
   deleteGroup(groupId: string): Promise<void>;

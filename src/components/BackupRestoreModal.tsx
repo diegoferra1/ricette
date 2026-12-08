@@ -8,6 +8,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useI18n } from '../hooks/useI18n';
 import {
   parseBackupJson,
   planBackupRestore,
@@ -44,6 +45,7 @@ export default function BackupRestoreModal({
   onCreateRecipe,
   onComplete,
 }: BackupRestoreModalProps) {
+  const { t } = useI18n();
   const [rawJson, setRawJson] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
   const [showPaste, setShowPaste] = useState(false);
@@ -92,7 +94,7 @@ export default function BackupRestoreModal({
       setFileName(file.name);
       setRawJson(content);
     } catch {
-      setRestoreError('Could not read the selected file.');
+      setRestoreError(t.backupModal.readFileError);
     } finally {
       event.target.value = '';
     }
@@ -120,7 +122,7 @@ export default function BackupRestoreModal({
     try {
       if (plan.groupsToCreate.length > 0) {
         setProgressText(
-          `Creating ${plan.groupsToCreate.length} missing ${plan.groupsToCreate.length === 1 ? 'group' : 'groups'}...`,
+          t.backupModal.creatingGroupsProgress(plan.groupsToCreate.length),
         );
       }
 
@@ -137,7 +139,7 @@ export default function BackupRestoreModal({
           createdGroups += 1;
         } catch (err) {
           failureNotes.push(
-            `Group "${groupDraft.name}": ${err instanceof Error ? err.message : 'failed'}`,
+            `${groupDraft.name}: ${err instanceof Error ? err.message : 'failed'}`,
           );
         }
       }
@@ -145,7 +147,9 @@ export default function BackupRestoreModal({
       const totalRecipes = plan.recipesToImport.length;
       for (let i = 0; i < totalRecipes; i++) {
         const recipe = plan.recipesToImport[i];
-        setProgressText(`Restoring recipe ${i + 1} of ${totalRecipes}...`);
+        setProgressText(
+          t.backupModal.restoringRecipeProgress(i + 1, totalRecipes),
+        );
 
         const resolvedGroupIds: string[] = [];
         for (const groupName of recipe.groupNames) {
@@ -163,6 +167,7 @@ export default function BackupRestoreModal({
             prep_time_minutes: recipe.prep_time_minutes,
             cook_time_minutes: recipe.cook_time_minutes,
             source_language: recipe.source_language,
+            is_favorite: recipe.is_favorite,
             ingredients: recipe.ingredients,
             instructions: recipe.instructions,
             notes: recipe.notes,
@@ -181,7 +186,7 @@ export default function BackupRestoreModal({
       if (failedRecipes > 0 && importedRecipes === 0 && createdGroups === 0) {
         setRestoreError(
           failureNotes.slice(0, 2).join(' • ') ||
-            'Could not restore recipes from backup.',
+            t.app.loadErrorFallback,
         );
         return;
       }
@@ -209,7 +214,7 @@ export default function BackupRestoreModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="backup-restore-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget && !restoring) onClose();
       }}
@@ -222,19 +227,16 @@ export default function BackupRestoreModal({
               id="backup-restore-title"
               className="font-serif text-xl font-semibold text-ink"
             >
-              Restore from Backup JSON
+              {t.backupModal.title}
             </h2>
-            <p className="text-xs text-muted">
-              Import groups and recipes from an exported{' '}
-              <code>ricette-backup-*.json</code> file.
-            </p>
+            <p className="text-xs text-muted">{t.backupModal.subtitle}</p>
           </div>
           <button
             id="backup-restore-close-btn"
             type="button"
             disabled={restoring}
             onClick={onClose}
-            aria-label="Close backup restore"
+            aria-label={t.backupModal.closeAria}
             className="cursor-pointer rounded-lg p-1.5 text-muted hover:bg-sand hover:text-ink disabled:opacity-50"
           >
             <X className="h-5 w-5" />
@@ -254,15 +256,14 @@ export default function BackupRestoreModal({
               onChange={handleFileChange}
               className="sr-only"
             />
-            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-sand text-terracotta">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-sand text-terracotta-accent">
               <FileJson className="h-5 w-5" />
             </div>
             <p className="mt-2.5 text-sm font-semibold text-ink">
-              {fileName ?? 'Choose a Ricette backup JSON file'}
+              {fileName ?? t.backupModal.chooseFileDefault}
             </p>
             <p className="mt-0.5 text-xs text-muted">
-              Files created by clicking Export JSON use{' '}
-              <code>schema_version: 1</code>.
+              {t.backupModal.schemaHint}
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <button
@@ -273,7 +274,11 @@ export default function BackupRestoreModal({
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-ink px-4 py-2 text-xs font-semibold text-paper transition hover:bg-ink/90 disabled:opacity-55"
               >
                 <Upload className="h-3.5 w-3.5" />
-                <span>{fileName ? 'Choose another file' : 'Select .json file'}</span>
+                <span>
+                  {fileName
+                    ? t.backupModal.chooseAnother
+                    : t.backupModal.selectFile}
+                </span>
               </button>
               <button
                 type="button"
@@ -281,7 +286,9 @@ export default function BackupRestoreModal({
                 onClick={() => setShowPaste((prev) => !prev)}
                 className="cursor-pointer rounded-xl border border-border-warm bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-sand disabled:opacity-55"
               >
-                {showPaste ? 'Hide JSON box' : 'Or paste JSON'}
+                {showPaste
+                  ? t.backupModal.hideJsonBox
+                  : t.backupModal.orPasteJson}
               </button>
             </div>
           </div>
@@ -292,7 +299,7 @@ export default function BackupRestoreModal({
                 htmlFor="backup-paste-textarea"
                 className="block text-xs font-semibold tracking-wider text-muted uppercase"
               >
-                Paste backup JSON
+                {t.backupModal.pasteLabel}
               </label>
               <textarea
                 id="backup-paste-textarea"
@@ -313,9 +320,9 @@ export default function BackupRestoreModal({
           {parsedResult && !parsedResult.ok && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-900"
+              className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-xs text-danger-text"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger-accent" />
               <span>{parsedResult.error}</span>
             </div>
           )}
@@ -323,9 +330,9 @@ export default function BackupRestoreModal({
           {restoreError && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-900"
+              className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-xs text-danger-text"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger-accent" />
               <span>{restoreError}</span>
             </div>
           )}
@@ -334,13 +341,15 @@ export default function BackupRestoreModal({
           {parsedResult?.ok && plan && (
             <div className="space-y-4 rounded-2xl border border-border-warm bg-paper p-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-warm pb-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-olive">
+                <div className="flex items-center gap-2 text-xs font-semibold text-olive-accent">
                   <CheckCircle2 className="h-4 w-4" />
-                  <span>Valid Ricette v1 backup</span>
+                  <span>{t.backupModal.validBackup}</span>
                 </div>
                 {parsedResult.data.exportedAt && (
                   <span className="text-[11px] text-muted">
-                    Exported {parsedResult.data.exportedAt.slice(0, 10)}
+                    {t.backupModal.exportedOn(
+                      parsedResult.data.exportedAt.slice(0, 10),
+                    )}
                   </span>
                 )}
               </div>
@@ -350,26 +359,32 @@ export default function BackupRestoreModal({
                   <div className="font-serif text-lg font-semibold text-ink">
                     {plan.recipesToImport.length}
                   </div>
-                  <div className="text-[11px] text-muted">To import</div>
+                  <div className="text-[11px] text-muted">
+                    {t.backupModal.toImport}
+                  </div>
                 </div>
                 <div className="rounded-xl border border-border-warm bg-surface p-2.5">
                   <div className="font-serif text-lg font-semibold text-ink">
                     {plan.groupsToCreate.length}
                   </div>
-                  <div className="text-[11px] text-muted">New groups</div>
+                  <div className="text-[11px] text-muted">
+                    {t.backupModal.newGroups}
+                  </div>
                 </div>
                 <div className="rounded-xl border border-border-warm bg-surface p-2.5">
                   <div className="font-serif text-lg font-semibold text-muted">
                     {plan.skippedRecipes.length}
                   </div>
-                  <div className="text-[11px] text-muted">Skipped</div>
+                  <div className="text-[11px] text-muted">
+                    {t.backupModal.skipped}
+                  </div>
                 </div>
               </div>
 
               {/* Duplicate Handling Strategy */}
               <div className="space-y-2">
                 <p className="text-xs font-semibold tracking-wider text-muted uppercase">
-                  Duplicate recipe handling
+                  {t.backupModal.duplicateHandling}
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <button
@@ -382,9 +397,9 @@ export default function BackupRestoreModal({
                         : 'border-border-warm bg-surface text-muted hover:bg-sand'
                     }`}
                   >
-                    <div>Skip matching titles</div>
+                    <div>{t.backupModal.skipMatchingTitle}</div>
                     <div className="mt-0.5 text-[11px] font-normal text-muted">
-                      Safest when restoring into an active book
+                      {t.backupModal.skipMatchingDesc}
                     </div>
                   </button>
                   <button
@@ -397,9 +412,9 @@ export default function BackupRestoreModal({
                         : 'border-border-warm bg-surface text-muted hover:bg-sand'
                     }`}
                   >
-                    <div>Import all recipes</div>
+                    <div>{t.backupModal.importAllTitle}</div>
                     <div className="mt-0.5 text-[11px] font-normal text-muted">
-                      Creates new copies even if titles exist
+                      {t.backupModal.importAllDesc}
                     </div>
                   </button>
                 </div>
@@ -407,14 +422,11 @@ export default function BackupRestoreModal({
 
               {parsedResult.data.recipesWithPhotosCount > 0 && (
                 <div className="flex items-start gap-2 rounded-xl border border-border-warm bg-sand/60 px-3 py-2 text-xs text-muted">
-                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-terracotta" />
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-terracotta-accent" />
                   <span>
-                    {parsedResult.data.recipesWithPhotosCount}{' '}
-                    {parsedResult.data.recipesWithPhotosCount === 1
-                      ? 'recipe references a stored photo'
-                      : 'recipes reference stored photos'}
-                    . JSON backups restore recipes, ingredients, steps, links,
-                    and groups — photos can be re-attached afterward if needed.
+                    {t.backupModal.photosNotice(
+                      parsedResult.data.recipesWithPhotosCount,
+                    )}
                   </span>
                 </div>
               )}
@@ -423,7 +435,7 @@ export default function BackupRestoreModal({
               {plan.recipesToImport.length > 0 ? (
                 <div>
                   <p className="text-xs font-semibold tracking-wider text-muted uppercase">
-                    Ready to restore
+                    {t.backupModal.readyToRestore}
                   </p>
                   <ul className="mt-2 max-h-36 divide-y divide-border-warm overflow-y-auto rounded-xl border border-border-warm bg-surface text-xs">
                     {plan.recipesToImport.slice(0, 8).map((r, idx) => (
@@ -435,22 +447,22 @@ export default function BackupRestoreModal({
                           {r.title}
                         </span>
                         <span className="shrink-0 text-[11px] text-muted">
-                          {r.ingredients.length} ing
+                          {t.backupModal.ingCount(r.ingredients.length)}
                         </span>
                       </li>
                     ))}
                   </ul>
                   {plan.recipesToImport.length > 8 && (
                     <p className="mt-1.5 text-[11px] text-muted">
-                      + {plan.recipesToImport.length - 8} more recipes
+                      {t.backupModal.moreRecipes(
+                        plan.recipesToImport.length - 8,
+                      )}
                     </p>
                   )}
                 </div>
               ) : (
                 <p className="text-xs text-muted">
-                  Every recipe in this backup already exists in your library.
-                  Switch to <strong>Import all recipes</strong> above to import
-                  copies anyway.
+                  {t.backupModal.allExistNotice}
                 </p>
               )}
             </div>
@@ -462,8 +474,8 @@ export default function BackupRestoreModal({
           <div className="text-xs text-muted">
             {restoring && (
               <span className="inline-flex items-center gap-1.5 font-medium text-ink">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-terracotta" />
-                <span>{progressText || 'Restoring...'}</span>
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-terracotta-accent" />
+                <span>{progressText || t.backupModal.restoring}</span>
               </span>
             )}
           </div>
@@ -474,7 +486,7 @@ export default function BackupRestoreModal({
               onClick={onClose}
               className="cursor-pointer rounded-xl border border-border-warm bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-sand disabled:opacity-50"
             >
-              Cancel
+              {t.common.cancel}
             </button>
             <button
               id="backup-confirm-restore-btn"
@@ -488,12 +500,12 @@ export default function BackupRestoreModal({
               {restoring ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Restoring...</span>
+                  <span>{t.backupModal.restoring}</span>
                 </>
               ) : (
                 <>
                   <Upload className="h-3.5 w-3.5" />
-                  <span>Restore Backup</span>
+                  <span>{t.backupModal.restoreBackup}</span>
                 </>
               )}
             </button>

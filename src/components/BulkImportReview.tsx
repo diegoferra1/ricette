@@ -15,6 +15,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+import { useI18n } from '../hooks/useI18n';
 import {
   parseAiRecipeJson,
   type BulkInvalidRecipeItem,
@@ -118,6 +119,7 @@ export default function BulkImportReview({
   onCancel,
   onComplete,
 }: BulkImportReviewProps) {
+  const { t } = useI18n();
   const [drafts, setDrafts] = useState<BulkDraftItem[]>(() =>
     initialValid.map((item) =>
       buildDraftFromRecipeInput(item.data, item.warnings, groups, item.index),
@@ -152,7 +154,7 @@ export default function BulkImportReview({
   );
 
   const existingTitleSet = useMemo(
-    () => new Set(existingRecipeTitles.map((t) => t.trim().toLowerCase())),
+    () => new Set(existingRecipeTitles.map((title) => title.trim().toLowerCase())),
     [existingRecipeTitles],
   );
 
@@ -261,7 +263,7 @@ export default function BulkImportReview({
       setBatchBanner({
         tone: 'error',
         message:
-          err instanceof Error ? err.message : 'Could not create group.',
+          err instanceof Error ? err.message : t.app.loadErrorFallback,
       });
     }
   }
@@ -334,7 +336,7 @@ export default function BulkImportReview({
       } catch (err) {
         failedCount += 1;
         const message =
-          err instanceof Error ? err.message : 'Failed to save recipe.';
+          err instanceof Error ? err.message : t.form.saveFailed;
         setDrafts((prev) =>
           prev.map((d) =>
             d.draftId === draft.draftId ? { ...d, saveError: message } : d,
@@ -352,7 +354,7 @@ export default function BulkImportReview({
     } else {
       setBatchBanner({
         tone: 'error',
-        message: `Saved ${savedCount} of ${toSave.length} recipes. Fix the highlighted item(s) below and retry.`,
+        message: t.bulkReview.partialSaveError(savedCount, toSave.length),
       });
     }
   }
@@ -364,8 +366,8 @@ export default function BulkImportReview({
         initialDraft={editingDraft.input}
         initialDraftPhotoPreview={editingDraft.photoPreviewUrl}
         initialUnmatchedGroups={editingDraft.unmatchedGroups}
-        headingTitle={`Review Draft: ${editingDraft.input.title}`}
-        submitLabel="Apply to Batch"
+        headingTitle={t.bulkReview.reviewDraftTitle(editingDraft.input.title)}
+        submitLabel={t.bulkReview.applyToBatch}
         allowAiImportButton={false}
         groups={groups}
         onQuickCreateGroup={handleQuickCreateFromQueueOrForm}
@@ -422,19 +424,16 @@ export default function BulkImportReview({
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-surface px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-sand disabled:opacity-50"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Discard Batch</span>
+            <span>{t.bulkReview.discardBatch}</span>
           </button>
           <div>
             <div className="flex items-center gap-2">
-              <Layers className="h-5 w-5 text-terracotta" />
+              <Layers className="h-5 w-5 text-terracotta-accent" />
               <h2 className="font-serif text-2xl font-semibold text-ink">
-                Bulk Import Review
+                {t.bulkReview.title}
               </h2>
             </div>
-            <p className="text-xs text-muted">
-              Review, edit, add compressed photos, or tag groups before saving
-              to your library.
-            </p>
+            <p className="text-xs text-muted">{t.bulkReview.subtitle}</p>
           </div>
         </div>
 
@@ -448,8 +447,11 @@ export default function BulkImportReview({
           <Save className="h-4 w-4" />
           <span>
             {savingBatch && saveProgress
-              ? `Saving ${saveProgress.done} / ${saveProgress.total}...`
-              : `Save Selected (${selectedCount})`}
+              ? t.bulkReview.savingProgress(
+                  saveProgress.done,
+                  saveProgress.total,
+                )
+              : t.bulkReview.saveSelected(selectedCount)}
           </span>
         </button>
       </div>
@@ -457,9 +459,9 @@ export default function BulkImportReview({
       {batchBanner && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"
+          className="flex items-start gap-2.5 rounded-2xl border border-danger-border bg-danger-bg p-4 text-sm text-danger-text"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger-accent" />
           <span>{batchBanner.message}</span>
         </div>
       )}
@@ -475,11 +477,12 @@ export default function BulkImportReview({
                 onClick={handleToggleAll}
                 className="cursor-pointer rounded-xl border border-border-warm bg-paper px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sand"
               >
-                {allSelected ? 'Deselect all' : 'Select all'}
+                {allSelected
+                  ? t.bulkReview.deselectAll
+                  : t.bulkReview.selectAll}
               </button>
               <span className="text-xs text-muted">
-                <strong className="text-ink">{selectedCount}</strong> of{' '}
-                {drafts.length} recipes selected
+                {t.bulkReview.selectedOf(selectedCount, drafts.length)}
               </span>
             </div>
 
@@ -487,7 +490,7 @@ export default function BulkImportReview({
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   id="bulk-group-select"
-                  aria-label="Group to apply to selected recipes"
+                  aria-label={t.bulkReview.groupSelectAria}
                   value={batchGroupId}
                   onChange={(e) => setBatchGroupId(e.target.value)}
                   className="rounded-xl border border-border-warm bg-paper px-3 py-1.5 text-xs text-ink focus:border-terracotta focus:outline-none"
@@ -505,8 +508,8 @@ export default function BulkImportReview({
                   onClick={handleApplyGroupToSelected}
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <FolderPlus className="h-3.5 w-3.5 text-terracotta" />
-                  <span>Apply group to selected</span>
+                  <FolderPlus className="h-3.5 w-3.5 text-terracotta-accent" />
+                  <span>{t.bulkReview.applyGroupToSelected}</span>
                 </button>
               </div>
             )}
@@ -515,20 +518,21 @@ export default function BulkImportReview({
           {aggregatedUnmatchedGroups.length > 0 && (
             <div className="border-t border-border-warm pt-3">
               <p className="text-xs font-semibold text-ink">
-                AI suggested collections not in your groups yet:
+                {t.bulkReview.unmatchedGroupsHeading}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {aggregatedUnmatchedGroups.map((entry) => (
                   <button
                     key={entry.label}
                     type="button"
-                    onClick={() => handleCreateSuggestedBatchGroup(entry.label)}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-terracotta/35 bg-paper px-3 py-1 text-xs font-medium text-ink transition hover:border-terracotta hover:text-terracotta"
+                    onClick={() =>
+                      handleCreateSuggestedBatchGroup(entry.label)
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-terracotta/35 bg-paper px-3 py-1 text-xs font-medium text-ink transition hover:border-terracotta hover:text-terracotta-accent"
                   >
-                    <Plus className="h-3.5 w-3.5 text-terracotta" />
+                    <Plus className="h-3.5 w-3.5 text-terracotta-accent" />
                     <span>
-                      Create &amp; assign &ldquo;{entry.label}&rdquo; (
-                      {entry.count})
+                      {t.bulkReview.createAndAssign(entry.label, entry.count)}
                     </span>
                   </button>
                 ))}
@@ -542,10 +546,10 @@ export default function BulkImportReview({
       {drafts.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border-warm bg-surface p-8 text-center">
           <p className="font-serif text-lg font-semibold text-ink">
-            No valid recipes left in queue
+            {t.bulkReview.noValidTitle}
           </p>
           <p className="mt-1 text-xs text-muted">
-            Repair any invalid items below or return to your library.
+            {t.bulkReview.noValidSubtitle}
           </p>
         </div>
       ) : (
@@ -577,7 +581,7 @@ export default function BulkImportReview({
                       type="checkbox"
                       checked={draft.selected}
                       disabled={savingBatch}
-                      aria-label={`Select ${draft.input.title}`}
+                      aria-label={t.bulkReview.selectAria(draft.input.title)}
                       onChange={(e) => {
                         const checked = e.target.checked;
                         setDrafts((prev) =>
@@ -605,25 +609,25 @@ export default function BulkImportReview({
                       <span className="font-mono text-xs text-muted">
                         #{idx + 1}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-olive/10 px-2 py-0.5 text-[11px] font-semibold text-olive">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-olive/10 px-2 py-0.5 text-[11px] font-semibold text-olive-accent">
                         <CheckCircle2 className="h-3 w-3" />
-                        Ready
+                        {t.bulkReview.readyBadge}
                       </span>
                       {draft.edited && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-sand px-2 py-0.5 text-[11px] font-semibold text-ink">
-                          <Check className="h-3 w-3 text-terracotta" />
-                          Edited
+                          <Check className="h-3 w-3 text-terracotta-accent" />
+                          {t.bulkReview.editedBadge}
                         </span>
                       )}
                       {draft.warnings.length > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-                          <AlertTriangle className="h-3 w-3" />
-                          Normalized
+                        <span className="inline-flex items-center gap-1 rounded-full bg-warning-bg px-2 py-0.5 text-[11px] font-semibold text-warning-text">
+                          <AlertTriangle className="h-3 w-3 text-warning-accent" />
+                          {t.bulkReview.normalizedBadge}
                         </span>
                       )}
                       {duplicateTitle && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-900">
-                          Similar title in library
+                        <span className="inline-flex items-center gap-1 rounded-full border border-warning-border bg-warning-bg px-2 py-0.5 text-[11px] font-medium text-warning-text">
+                          {t.bulkReview.duplicateBadge}
                         </span>
                       )}
                     </div>
@@ -661,24 +665,28 @@ export default function BulkImportReview({
                     <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
                       {draft.input.servings !== null && (
                         <span className="inline-flex items-center gap-1">
-                          <Users className="h-3.5 w-3.5 text-terracotta" />
-                          {draft.input.servings} servings
+                          <Users className="h-3.5 w-3.5 text-terracotta-accent" />
+                          {t.bulkReview.servingsMeta(draft.input.servings)}
                         </span>
                       )}
                       {totalTime > 0 && (
                         <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3.5 w-3.5 text-terracotta" />
+                          <Clock className="h-3.5 w-3.5 text-terracotta-accent" />
                           {totalTime}m
                         </span>
                       )}
                       <span>
-                        {draft.input.ingredients.length} ingredients ·{' '}
-                        {draft.input.instructions.length} steps
+                        {t.bulkReview.ingredientsStepsMeta(
+                          draft.input.ingredients.length,
+                          draft.input.instructions.length,
+                        )}
                       </span>
                       {draft.input.external_links.length > 0 && (
                         <span className="inline-flex items-center gap-1">
                           <Link2 className="h-3.5 w-3.5" />
-                          {draft.input.external_links.length} links
+                          {t.bulkReview.linksMeta(
+                            draft.input.external_links.length,
+                          )}
                         </span>
                       )}
                     </div>
@@ -694,7 +702,9 @@ export default function BulkImportReview({
                       ))}
                       {draft.input.ingredients.length > 6 && (
                         <span className="px-1 text-[11px] text-muted">
-                          +{draft.input.ingredients.length - 6} more
+                          {t.bulkReview.moreCount(
+                            draft.input.ingredients.length - 6,
+                          )}
                         </span>
                       )}
                     </div>
@@ -702,7 +712,7 @@ export default function BulkImportReview({
                     {draft.saveError && (
                       <div
                         role="alert"
-                        className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900"
+                        className="rounded-xl border border-danger-border bg-danger-bg px-3 py-2 text-xs text-danger-text"
                       >
                         {draft.saveError}
                       </div>
@@ -717,8 +727,8 @@ export default function BulkImportReview({
                       onClick={() => setEditingDraftId(draft.draftId)}
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-3 py-2 text-xs font-semibold text-ink transition hover:bg-sand disabled:opacity-50"
                     >
-                      <Edit3 className="h-3.5 w-3.5 text-terracotta" />
-                      <span>Review &amp; Edit</span>
+                      <Edit3 className="h-3.5 w-3.5 text-terracotta-accent" />
+                      <span>{t.bulkReview.reviewAndEdit}</span>
                     </button>
                     <button
                       type="button"
@@ -728,10 +738,10 @@ export default function BulkImportReview({
                           prev.filter((d) => d.draftId !== draft.draftId),
                         )
                       }
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border-warm bg-surface px-3 py-2 text-xs font-medium text-muted transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border-warm bg-surface px-3 py-2 text-xs font-medium text-muted transition hover:border-danger-border hover:bg-danger-bg hover:text-danger-accent disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      <span>Remove</span>
+                      <span>{t.bulkReview.remove}</span>
                     </button>
                   </div>
                 </div>
@@ -743,31 +753,27 @@ export default function BulkImportReview({
 
       {/* Invalid Items Inline Repair */}
       {invalidItems.length > 0 && (
-        <section className="space-y-3 rounded-2xl border border-red-200 bg-red-50/60 p-5">
-          <div className="flex items-center gap-2 text-red-900">
-            <AlertTriangle className="h-5 w-5 text-red-700" />
+        <section className="space-y-3 rounded-2xl border border-danger-border bg-danger-bg p-5">
+          <div className="flex items-center gap-2 text-danger-text">
+            <AlertTriangle className="h-5 w-5 text-danger-accent" />
             <h3 className="font-serif text-lg font-semibold">
-              {invalidItems.length}{' '}
-              {invalidItems.length === 1
-                ? 'recipe needs fixing'
-                : 'recipes need fixing'}
+              {t.bulkReview.needsFixingTitle(invalidItems.length)}
             </h3>
           </div>
-          <p className="text-xs text-red-800">
-            Edit the JSON directly below and click &ldquo;Re-validate &amp; Add
-            to Queue&rdquo; or dismiss.
+          <p className="text-xs text-danger-text/90">
+            {t.bulkReview.needsFixingHint}
           </p>
 
           <div className="space-y-4">
             {invalidItems.map((item) => (
               <div
                 key={item.draftId}
-                className="space-y-3 rounded-xl border border-red-200 bg-surface p-4"
+                className="space-y-3 rounded-xl border border-danger-border bg-surface p-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="font-semibold text-ink">{item.titleHint}</p>
-                    <p className="text-xs font-medium text-red-700">
+                    <p className="text-xs font-medium text-danger-accent">
                       {item.error}
                     </p>
                   </div>
@@ -780,12 +786,12 @@ export default function BulkImportReview({
                     }
                     className="cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium text-muted hover:bg-sand hover:text-ink"
                   >
-                    Dismiss
+                    {t.bulkReview.dismiss}
                   </button>
                 </div>
 
                 {item.issues.length > 0 && (
-                  <ul className="list-disc space-y-0.5 pl-4 font-mono text-[11px] text-red-800">
+                  <ul className="list-disc space-y-0.5 pl-4 font-mono text-[11px] text-danger-accent">
                     {item.issues.map((iss, idx) => (
                       <li key={idx}>
                         <strong>{iss.path}:</strong> {iss.message}
@@ -816,8 +822,8 @@ export default function BulkImportReview({
                     onClick={() => handleRevalidateInvalid(item.draftId)}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-ink px-3.5 py-2 text-xs font-semibold text-paper hover:bg-ink/90"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5 text-terracotta" />
-                    <span>Re-validate &amp; Add to Queue</span>
+                    <CheckCircle2 className="h-3.5 w-3.5 text-terracotta-accent" />
+                    <span>{t.bulkReview.revalidateAndAdd}</span>
                   </button>
                 </div>
               </div>

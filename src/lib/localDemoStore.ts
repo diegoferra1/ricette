@@ -25,6 +25,7 @@ interface DemoStoredRecipe {
   external_links: { label: string; url: string }[];
   photo_path: string | null;
   source_language: string | null;
+  is_favorite?: boolean;
   created_at: string;
   updated_at: string;
   ingredients: RecipeIngredient[];
@@ -104,6 +105,7 @@ function createInitialDemoDatabase(): DemoDatabase {
       ],
       photo_path: null,
       source_language: 'it',
+      is_favorite: true,
       created_at: '2026-12-01T12:00:00.000Z',
       updated_at: '2026-12-07T18:00:00.000Z',
       group_ids: [gGrandmaId, gTikTokId],
@@ -382,6 +384,7 @@ function hydrateDemoRecipe(
     external_links: recipe.external_links,
     photo_path: recipe.photo_path,
     source_language: recipe.source_language,
+    is_favorite: Boolean(recipe.is_favorite),
     created_at: recipe.created_at,
     updated_at: recipe.updated_at,
     ingredients: [...recipe.ingredients].sort(
@@ -446,6 +449,7 @@ export function createLocalDemoStore(): DataStore {
         external_links: input.external_links,
         photo_path: photoPath,
         source_language: input.source_language?.trim() || null,
+        is_favorite: Boolean(input.is_favorite),
         created_at: now,
         updated_at: now,
         ingredients,
@@ -492,6 +496,10 @@ export function createLocalDemoStore(): DataStore {
         external_links: input.external_links,
         photo_path: nextPhotoPath,
         source_language: input.source_language?.trim() || null,
+        is_favorite:
+          input.is_favorite !== undefined
+            ? Boolean(input.is_favorite)
+            : Boolean(existing.is_favorite),
         updated_at: now,
         group_ids: Array.from(new Set(input.group_ids)),
         ingredients: input.ingredients.map((ing, i) => ({
@@ -518,6 +526,20 @@ export function createLocalDemoStore(): DataStore {
       const db = loadDemoDatabase();
       db.recipes = db.recipes.filter((r) => r.id !== recipeId);
       saveDemoDatabase(db);
+    },
+
+    async toggleFavorite(recipeId: string, isFavorite: boolean) {
+      const db = loadDemoDatabase();
+      const idx = db.recipes.findIndex((r) => r.id === recipeId);
+      if (idx === -1) {
+        throw new Error('Recipe not found.');
+      }
+      db.recipes[idx] = {
+        ...db.recipes[idx],
+        is_favorite: Boolean(isFavorite),
+      };
+      saveDemoDatabase(db);
+      return Boolean(isFavorite);
     },
 
     async createGroup(input: GroupInput) {

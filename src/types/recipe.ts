@@ -59,6 +59,7 @@ export interface Recipe {
   external_links: ExternalLink[];
   photo_path: string | null;
   source_language: string | null;
+  is_favorite: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -106,6 +107,7 @@ export interface RecipeSaveInput {
   notes: string | null;
   external_links: ExternalLink[];
   group_ids: string[];
+  is_favorite?: boolean;
   photo_file?: File | null;
   remove_photo?: boolean;
 }
@@ -121,6 +123,7 @@ export type IngredientMatchMode = 'all' | 'any';
 export interface RecipeFilterCriteria {
   query: string;
   groupId: string | null;
+  favoritesOnly: boolean;
   ingredients: string[];
   ingredientMatchMode: IngredientMatchMode;
 }

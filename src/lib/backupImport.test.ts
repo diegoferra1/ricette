@@ -35,6 +35,7 @@ function makeSampleData() {
     external_links: [{ label: 'Blog', url: 'https://example.com/ribollita' }],
     photo_path: 'u-1/r-1.webp',
     source_language: 'it',
+    is_favorite: true,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-02T00:00:00Z',
     ingredients: [
@@ -56,7 +57,7 @@ function makeSampleData() {
 }
 
 describe('backupImport', () => {
-  it('round-trips a payload exported by createBackupPayload', () => {
+  it('round-trips a payload exported by createBackupPayload including is_favorite', () => {
     const { groups, recipes } = makeSampleData();
     const exported = createBackupPayload(
       groups,
@@ -73,8 +74,47 @@ describe('backupImport', () => {
     expect(parsed.data.groups).toHaveLength(2);
     expect(parsed.data.recipes).toHaveLength(1);
     expect(parsed.data.recipesWithPhotosCount).toBe(1);
+    expect(parsed.data.recipes[0].is_favorite).toBe(true);
     expect(parsed.data.recipes[0].ingredients[0].base_name).toBe('cavolo nero');
     expect(parsed.data.recipes[0].groupNames).toEqual(["Grandma's Recipes"]);
+  });
+
+  it('defaults missing is_favorite to false in older v1 backups', () => {
+    const legacyV1Backup = {
+      schema_version: 1,
+      exported_at: '2026-10-01T10:00:00.000Z',
+      groups: [],
+      recipes: [
+        {
+          id: 'legacy-1',
+          title: 'Legacy Pasta',
+          description: null,
+          servings: 2,
+          prep_time_minutes: 5,
+          cook_time_minutes: 10,
+          instructions: ['Boil water'],
+          notes: null,
+          external_links: [],
+          photo_path: null,
+          source_language: 'en',
+          ingredients: [
+            {
+              base_name: 'pasta',
+              detail: null,
+              quantity: 200,
+              unit: 'g',
+              category: 'pantry',
+            },
+          ],
+          groups: [],
+        },
+      ],
+    };
+
+    const parsed = parseBackupJson(JSON.stringify(legacyV1Backup));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.data.recipes[0].is_favorite).toBe(false);
   });
 
   it('rejects malformed JSON, wrong schema versions, and AI import payloads with clear messages', () => {

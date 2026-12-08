@@ -47,6 +47,10 @@ export function filterRecipes(
   const matches: FilteredRecipeMatch[] = [];
 
   for (const recipe of recipes) {
+    if (criteria.favoritesOnly && !recipe.is_favorite) {
+      continue;
+    }
+
     if (
       criteria.groupId &&
       !recipe.groups.some((group) => group.id === criteria.groupId)

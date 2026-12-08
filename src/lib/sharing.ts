@@ -636,6 +636,7 @@ export function sharedRecipeToRecipeWithRelations(
   return {
     ...shared,
     user_id: 'shared',
+    is_favorite: false,
     groups: shared.groups.map((g) => ({
       id: g.id,
       user_id: 'shared',

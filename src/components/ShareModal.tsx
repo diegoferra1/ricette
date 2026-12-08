@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useI18n } from '../hooks/useI18n';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { buildShareUrl } from '../lib/sharing';
 import type { ShareLink } from '../types/recipe';
@@ -48,6 +49,7 @@ export default function ShareModal({
   onRevokeLink,
   onPreviewLink,
 }: ShareModalProps) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState<'create' | 'reset' | 'revoke' | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +76,7 @@ export default function ShareModal({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } else {
-      setError('Could not copy automatically — select the URL and copy it manually.');
+      setError(t.shareModal.copyFallbackError);
     }
   }
 
@@ -85,7 +87,7 @@ export default function ShareModal({
       await onCreateLink();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : 'Could not create share link.',
+        err instanceof Error ? err.message : t.shareModal.createShareLink,
       );
     } finally {
       setBusy(null);
@@ -99,9 +101,7 @@ export default function ShareModal({
     try {
       await onRegenerateLink(existingLink.id);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Could not regenerate share link.',
-      );
+      setError(err instanceof Error ? err.message : t.shareModal.resetLink);
     } finally {
       setBusy(null);
     }
@@ -114,9 +114,7 @@ export default function ShareModal({
     try {
       await onRevokeLink(existingLink.id);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Could not revoke share link.',
-      );
+      setError(err instanceof Error ? err.message : t.shareModal.revoke);
     } finally {
       setBusy(null);
     }
@@ -127,7 +125,7 @@ export default function ShareModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="share-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();
       }}
@@ -140,16 +138,17 @@ export default function ShareModal({
               id="share-modal-title"
               className="flex items-center gap-2 font-serif text-xl font-semibold text-ink"
             >
-              <Share2 className="h-5 w-5 text-terracotta" />
+              <Share2 className="h-5 w-5 text-terracotta-accent" />
               <span>
-                Share{' '}
-                {target.resourceType === 'recipe' ? 'Recipe' : 'Collection'}
+                {target.resourceType === 'recipe'
+                  ? t.shareModal.shareRecipe
+                  : t.shareModal.shareCollection}
               </span>
             </h2>
             <p className="mt-0.5 truncate text-xs text-muted">
               {target.title}
               {target.resourceType === 'group'
-                ? ` (${target.recipeCount} ${target.recipeCount === 1 ? 'recipe' : 'recipes'})`
+                ? t.shareModal.recipeCountSuffix(target.recipeCount)
                 : ''}
             </p>
           </div>
@@ -158,7 +157,7 @@ export default function ShareModal({
             type="button"
             disabled={busy !== null}
             onClick={onClose}
-            aria-label="Close sharing dialog"
+            aria-label={t.shareModal.closeAria}
             className="cursor-pointer rounded-lg p-1.5 text-muted hover:bg-sand hover:text-ink"
           >
             <X className="h-5 w-5" />
@@ -168,32 +167,25 @@ export default function ShareModal({
         {/* Body */}
         <div className="space-y-4 p-5 sm:p-6">
           <div className="flex items-start gap-2.5 rounded-xl border border-olive/25 bg-olive/8 p-3.5 text-xs text-ink">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-olive" />
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-olive-accent" />
             <div>
-              <p className="font-semibold">
-                Read-only link — your other recipes stay completely private
-              </p>
-              <p className="mt-1 text-muted">
-                Friends can open this link without an account, scale servings,
-                and use Cook Mode. Signed-in friends can also save a copy into
-                their own cookbook.
-              </p>
+              <p className="font-semibold">{t.shareModal.readOnlyHeading}</p>
+              <p className="mt-1 text-muted">{t.shareModal.readOnlyDesc}</p>
             </div>
           </div>
 
           {isDemo && (
             <div className="rounded-xl border border-border-warm bg-sand/70 px-3.5 py-2.5 text-xs text-muted">
-              Demo links work locally inside this browser. Sign in with Supabase
-              to create links that work across any friend&apos;s device.
+              {t.shareModal.demoNotice}
             </div>
           )}
 
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-900"
+              className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-xs text-danger-text"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger-accent" />
               <span>{error}</span>
             </div>
           )}
@@ -201,10 +193,10 @@ export default function ShareModal({
           {!existingLink ? (
             <div className="rounded-xl border border-dashed border-border-warm bg-paper/60 p-6 text-center">
               <p className="text-sm font-medium text-ink">
-                No active share link yet
+                {t.shareModal.noActiveLink}
               </p>
               <p className="mt-1 text-xs text-muted">
-                Generate a private tokenized URL you can revoke anytime.
+                {t.shareModal.noActiveLinkHint}
               </p>
               <button
                 id="share-create-link-btn"
@@ -218,12 +210,12 @@ export default function ShareModal({
                 {busy === 'create' ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Creating link...</span>
+                    <span>{t.shareModal.creatingLink}</span>
                   </>
                 ) : (
                   <>
                     <Link2 className="h-4 w-4" />
-                    <span>Create Share Link</span>
+                    <span>{t.shareModal.createShareLink}</span>
                   </>
                 )}
               </button>
@@ -235,7 +227,7 @@ export default function ShareModal({
                   htmlFor="share-link-url-input"
                   className="block text-xs font-semibold tracking-wider text-muted uppercase"
                 >
-                  Share URL
+                  {t.shareModal.shareUrlLabel}
                 </label>
                 <div className="mt-1.5 flex gap-2">
                   <input
@@ -256,13 +248,13 @@ export default function ShareModal({
                   >
                     {copied ? (
                       <>
-                        <Check className="h-3.5 w-3.5 text-olive" />
-                        <span>Copied!</span>
+                        <Check className="h-3.5 w-3.5 text-current" />
+                        <span>{t.shareModal.copied}</span>
                       </>
                     ) : (
                       <>
                         <Copy className="h-3.5 w-3.5" />
-                        <span>Copy</span>
+                        <span>{t.shareModal.copy}</span>
                       </>
                     )}
                   </button>
@@ -277,8 +269,8 @@ export default function ShareModal({
                   onClick={() => onPreviewLink(existingLink.token)}
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-3 py-2 text-xs font-semibold text-ink hover:bg-sand disabled:opacity-55"
                 >
-                  <ExternalLink className="h-3.5 w-3.5 text-terracotta" />
-                  <span>Preview Shared View</span>
+                  <ExternalLink className="h-3.5 w-3.5 text-terracotta-accent" />
+                  <span>{t.shareModal.previewSharedView}</span>
                 </button>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -294,7 +286,7 @@ export default function ShareModal({
                     <RefreshCw
                       className={`h-3.5 w-3.5 ${busy === 'reset' ? 'animate-spin' : ''}`}
                     />
-                    <span>Reset Link</span>
+                    <span>{t.shareModal.resetLink}</span>
                   </button>
 
                   <button
@@ -304,10 +296,14 @@ export default function ShareModal({
                     onClick={() => {
                       void handleRevoke();
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-red-200 bg-surface px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-55"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-danger-border bg-surface px-3 py-2 text-xs font-semibold text-danger-accent hover:bg-danger-bg disabled:opacity-55"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    <span>{busy === 'revoke' ? 'Revoking...' : 'Revoke'}</span>
+                    <span>
+                      {busy === 'revoke'
+                        ? t.shareModal.revoking
+                        : t.shareModal.revoke}
+                    </span>
                   </button>
                 </div>
               </div>

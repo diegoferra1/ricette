@@ -54,13 +54,18 @@ create table if not exists public.recipes (
   photo_path text,
   source_language text check (source_language is null or char_length(source_language) between 2 and 10),
   created_at timestamptz not null default timezone('utc', now()),
-  updated_at timestamptz not null default timezone('utc', now())
+  updated_at timestamptz not null default timezone('utc', now()),
+  is_favorite boolean not null default false
 );
+
+alter table public.recipes
+  add column if not exists is_favorite boolean not null default false;
 
 comment on table public.recipes is 'User-owned recipes with structured instructions (cooking mode ready), servings (portion scaling ready), external links, and private photo paths.';
 comment on column public.recipes.instructions is 'Ordered JSON array of step strings, ready for interactive cooking-mode checklists.';
 comment on column public.recipes.external_links is 'JSON array of { "label": string, "url": string } objects.';
 comment on column public.recipes.photo_path is 'Object path inside the private recipe-photos Storage bucket (e.g. <user_id>/<recipe_id>.webp).';
+comment on column public.recipes.is_favorite is 'User favorite flag for quick filtering.';
 
 create table if not exists public.recipe_ingredients (
   id uuid primary key default gen_random_uuid(),
@@ -126,6 +131,10 @@ create trigger recipe_ingredients_normalize_base_name
 -- -----------------------------------------------------------------------------
 create index if not exists idx_recipes_user_updated
   on public.recipes (user_id, updated_at desc);
+
+create index if not exists idx_recipes_user_favorite
+  on public.recipes (user_id, updated_at desc)
+  where is_favorite = true;
 
 create index if not exists idx_recipes_title_trgm
   on public.recipes using gin (lower(title) gin_trgm_ops);
@@ -379,7 +388,7 @@ as $$
   ),
   matched_recipes as (
     select
-      r.*,
+      r.id as matched_recipe_id,
       count(distinct nt.term)::integer as matched_count
     from public.recipes r
     join public.recipe_ingredients ri
@@ -391,26 +400,13 @@ as $$
       ) escape '\'
     group by r.id
   )
-  select
-    id,
-    user_id,
-    title,
-    description,
-    servings,
-    prep_time_minutes,
-    cook_time_minutes,
-    instructions,
-    notes,
-    external_links,
-    photo_path,
-    source_language,
-    created_at,
-    updated_at
-  from matched_recipes
+  select r.*
+  from public.recipes r
+  join matched_recipes mr on mr.matched_recipe_id = r.id
   cross join term_count
   where term_count.total > 0
-    and (not match_all or matched_count = term_count.total)
-  order by matched_count desc, updated_at desc;
+    and (not match_all or mr.matched_count = term_count.total)
+  order by mr.matched_count desc, r.updated_at desc;
 $$;
 
 revoke all on function public.search_recipes_by_ingredients(text[], boolean) from public;

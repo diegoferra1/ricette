@@ -9,6 +9,33 @@
       content="Personal and friends recipe manager PWA backed by Supabase with ingredient search, compressed photo uploads, and zero-cost AI JSON import."
     />
     <meta name="theme-color" content="#FAF7F2" />
+    <script>
+      (function () {
+        try {
+          var theme = localStorage.getItem('ricette_theme_v1');
+          var isDark =
+            theme === 'dark'
+              ? true
+              : theme === 'light'
+                ? false
+                : window.matchMedia &&
+                  window.matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.classList.toggle('dark', isDark);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute('content', isDark ? '#181411' : '#FAF7F2');
+          }
+          var locale = localStorage.getItem('ricette_locale_v1');
+          var lang =
+            locale === 'it' || locale === 'en'
+              ? locale
+              : ((navigator.language || '').toLowerCase().indexOf('it') === 0
+                  ? 'it'
+                  : 'en');
+          document.documentElement.lang = lang;
+        } catch (e) {}
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

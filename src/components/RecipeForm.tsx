@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useI18n } from '../hooks/useI18n';
 import { normalizeBaseName } from '../lib/aiImport';
 import { inferLinkLabel, validateExternalLink } from '../lib/externalLinks';
 import {
@@ -65,18 +66,6 @@ interface RecipeFormProps {
   onSave: (input: RecipeSaveInput) => Promise<void>;
   onCancel: () => void;
 }
-
-const CATEGORY_LABELS: Record<IngredientCategory, string> = {
-  produce: 'Produce',
-  dairy: 'Dairy & Eggs',
-  meat_seafood: 'Meat & Seafood',
-  pantry: 'Pantry',
-  bakery: 'Bakery',
-  spices_herbs: 'Spices & Herbs',
-  frozen: 'Frozen',
-  beverages: 'Beverages',
-  other: 'Other',
-};
 
 function makeRowKey(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -135,6 +124,7 @@ export default function RecipeForm({
   onSave,
   onCancel,
 }: RecipeFormProps) {
+  const { t } = useI18n();
   const isEditing = Boolean(initialRecipe);
 
   const [title, setTitle] = useState(
@@ -345,7 +335,7 @@ export default function RecipeForm({
       setRemoveExistingPhoto(false);
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : 'Could not compress photo.',
+        err instanceof Error ? err.message : t.form.saveFailed,
       );
     } finally {
       setCompressingPhoto(false);
@@ -390,7 +380,7 @@ export default function RecipeForm({
       );
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : 'Could not create group.',
+        err instanceof Error ? err.message : t.form.saveFailed,
       );
     }
   }
@@ -413,7 +403,7 @@ export default function RecipeForm({
       setQuickGroupName('');
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : 'Could not create group.',
+        err instanceof Error ? err.message : t.form.saveFailed,
       );
     } finally {
       setCreatingQuickGroup(false);
@@ -457,7 +447,7 @@ export default function RecipeForm({
 
     const cleanTitle = title.trim();
     if (!cleanTitle) {
-      setFormError('Please enter a recipe title.');
+      setFormError(t.form.titleRequired);
       return;
     }
 
@@ -466,7 +456,7 @@ export default function RecipeForm({
       parsedServings === 'invalid' ||
       (parsedServings !== null && parsedServings <= 0)
     ) {
-      setFormError('Servings must be a positive number (or leave blank).');
+      setFormError(t.form.servingsInvalid);
       return;
     }
 
@@ -475,7 +465,7 @@ export default function RecipeForm({
       parsedPrep === 'invalid' ||
       (parsedPrep !== null && (!Number.isInteger(parsedPrep) || parsedPrep < 0))
     ) {
-      setFormError('Prep time must be a whole number of minutes (0 or more).');
+      setFormError(t.form.prepInvalid);
       return;
     }
 
@@ -484,13 +474,13 @@ export default function RecipeForm({
       parsedCook === 'invalid' ||
       (parsedCook !== null && (!Number.isInteger(parsedCook) || parsedCook < 0))
     ) {
-      setFormError('Cook time must be a whole number of minutes (0 or more).');
+      setFormError(t.form.cookInvalid);
       return;
     }
 
     const cleanLanguage = sourceLanguage.trim().toLowerCase() || null;
     if (cleanLanguage && (cleanLanguage.length < 2 || cleanLanguage.length > 10)) {
-      setFormError('Language code should be 2–10 characters (e.g. it, en).');
+      setFormError(t.form.languageInvalid);
       return;
     }
 
@@ -506,15 +496,13 @@ export default function RecipeForm({
       if (!hasAnyValue) continue;
 
       if (!base) {
-        setFormError(`Ingredient #${i + 1} needs a base name.`);
+        setFormError(t.form.ingredientNeedBase(i + 1));
         return;
       }
 
       const qty = parseOptionalNumericInput(row.quantityText);
       if (qty === 'invalid' || (qty !== null && qty <= 0)) {
-        setFormError(
-          `Ingredient "${base}": quantity must be a positive number (or leave blank for to taste / q.b.).`,
-        );
+        setFormError(t.form.ingredientQtyInvalid(base));
         return;
       }
 
@@ -528,7 +516,7 @@ export default function RecipeForm({
     }
 
     if (validatedIngredients.length === 0) {
-      setFormError('Please add at least one ingredient.');
+      setFormError(t.form.ingredientAtLeastOne);
       return;
     }
 
@@ -539,7 +527,7 @@ export default function RecipeForm({
       const inferredLabel = row.label.trim() || inferLinkLabel(row.url);
       const checked = validateExternalLink(inferredLabel, row.url);
       if (!checked.ok) {
-        setFormError(`External link #${i + 1}: ${checked.error}`);
+        setFormError(t.form.externalLinkInvalid(i + 1, checked.error));
         return;
       }
       validatedLinks.push(checked.link);
@@ -570,7 +558,7 @@ export default function RecipeForm({
       });
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : 'Could not save recipe.',
+        err instanceof Error ? err.message : t.form.saveFailed,
       );
     } finally {
       setSaving(false);
@@ -589,10 +577,10 @@ export default function RecipeForm({
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-surface px-3.5 py-2 text-sm font-medium text-ink transition hover:bg-sand"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Back</span>
+            <span>{t.form.back}</span>
           </button>
           <h2 className="font-serif text-2xl font-semibold text-ink">
-            {headingTitle ?? (isEditing ? 'Edit Recipe' : 'New Recipe')}
+            {headingTitle ?? (isEditing ? t.form.editRecipe : t.form.newRecipe)}
           </h2>
         </div>
 
@@ -604,8 +592,8 @@ export default function RecipeForm({
               onClick={() => setAiModalOpen(true)}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-surface px-3.5 py-2 text-sm font-semibold text-ink transition hover:bg-sand"
             >
-              <Sparkles className="h-4 w-4 text-terracotta" />
-              <span>Import from AI JSON</span>
+              <Sparkles className="h-4 w-4 text-terracotta-accent" />
+              <span>{t.form.importFromAi}</span>
             </button>
           </div>
         )}
@@ -615,16 +603,16 @@ export default function RecipeForm({
         {formError && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"
+            className="flex items-start gap-2.5 rounded-2xl border border-danger-border bg-danger-bg p-4 text-sm text-danger-text"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger-accent" />
             <span>{formError}</span>
           </div>
         )}
 
         {importWarnings.length > 0 && (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950">
-            <p className="font-semibold">Imported with minor normalization:</p>
+          <div className="rounded-2xl border border-warning-border bg-warning-bg p-4 text-xs text-warning-text">
+            <p className="font-semibold">{t.form.importedWarningsHeading}</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-4">
               {importWarnings.map((w, i) => (
                 <li key={i}>{w}</li>
@@ -636,7 +624,7 @@ export default function RecipeForm({
         {unmatchedSuggestedGroups.length > 0 && (
           <div className="rounded-2xl border border-border-warm bg-sand/75 p-4 text-xs">
             <p className="font-semibold text-ink">
-              AI suggested new collections not in your groups yet:
+              {t.form.unmatchedGroupsHeading}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {unmatchedSuggestedGroups.map((groupName) => (
@@ -644,10 +632,10 @@ export default function RecipeForm({
                   key={groupName}
                   type="button"
                   onClick={() => handleCreateSuggestedGroup(groupName)}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-terracotta/30 bg-surface px-3 py-1 font-medium text-ink transition hover:border-terracotta hover:text-terracotta"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-terracotta/30 bg-surface px-3 py-1 font-medium text-ink transition hover:border-terracotta hover:text-terracotta-accent"
                 >
-                  <Plus className="h-3.5 w-3.5 text-terracotta" />
-                  <span>Create &amp; assign &ldquo;{groupName}&rdquo;</span>
+                  <Plus className="h-3.5 w-3.5 text-terracotta-accent" />
+                  <span>{t.form.createAndAssign(groupName)}</span>
                 </button>
               ))}
             </div>
@@ -662,7 +650,7 @@ export default function RecipeForm({
                 htmlFor="recipe-title-input"
                 className="block text-xs font-semibold tracking-wide text-muted uppercase"
               >
-                Title *
+                {t.form.titleLabel}
               </label>
               <input
                 id="recipe-title-input"
@@ -670,7 +658,7 @@ export default function RecipeForm({
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Spaghetti alla Carbonara della Nonna"
+                placeholder={t.form.titlePlaceholder}
                 className="mt-1.5 w-full rounded-xl border border-border-warm bg-paper px-3.5 py-2.5 font-serif text-lg font-medium text-ink placeholder:text-muted/60 focus:border-terracotta focus:outline-none"
               />
             </div>
@@ -680,14 +668,14 @@ export default function RecipeForm({
                 htmlFor="recipe-description-input"
                 className="block text-xs font-semibold tracking-wide text-muted uppercase"
               >
-                Description
+                {t.form.descriptionLabel}
               </label>
               <textarea
                 id="recipe-description-input"
                 rows={2}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Short summary or story behind this dish..."
+                placeholder={t.form.descriptionPlaceholder}
                 className="mt-1.5 w-full resize-y rounded-xl border border-border-warm bg-paper px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/60 focus:border-terracotta focus:outline-none"
               />
             </div>
@@ -698,7 +686,7 @@ export default function RecipeForm({
                   htmlFor="recipe-servings-input"
                   className="block text-xs font-semibold tracking-wide text-muted uppercase"
                 >
-                  Servings
+                  {t.form.servingsLabel}
                 </label>
                 <input
                   id="recipe-servings-input"
@@ -715,7 +703,7 @@ export default function RecipeForm({
                   htmlFor="recipe-prep-input"
                   className="block text-xs font-semibold tracking-wide text-muted uppercase"
                 >
-                  Prep (min)
+                  {t.form.prepLabel}
                 </label>
                 <input
                   id="recipe-prep-input"
@@ -732,7 +720,7 @@ export default function RecipeForm({
                   htmlFor="recipe-cook-input"
                   className="block text-xs font-semibold tracking-wide text-muted uppercase"
                 >
-                  Cook (min)
+                  {t.form.cookLabel}
                 </label>
                 <input
                   id="recipe-cook-input"
@@ -749,14 +737,14 @@ export default function RecipeForm({
                   htmlFor="recipe-lang-input"
                   className="block text-xs font-semibold tracking-wide text-muted uppercase"
                 >
-                  Language
+                  {t.form.languageLabel}
                 </label>
                 <input
                   id="recipe-lang-input"
                   type="text"
                   value={sourceLanguage}
                   onChange={(e) => setSourceLanguage(e.target.value)}
-                  placeholder="it / en"
+                  placeholder={t.form.languagePlaceholder}
                   className="mt-1.5 w-full rounded-xl border border-border-warm bg-paper px-3 py-2 font-mono text-sm uppercase text-ink focus:border-terracotta focus:outline-none"
                 />
               </div>
@@ -767,11 +755,9 @@ export default function RecipeForm({
           <div className="flex flex-col justify-between rounded-2xl border border-border-warm bg-surface p-5 shadow-xs sm:p-6 lg:col-span-5">
             <div>
               <p className="text-xs font-semibold tracking-wide text-muted uppercase">
-                Recipe Photo
+                {t.form.photoHeading}
               </p>
-              <p className="mt-1 text-xs text-muted">
-                Compressed automatically in browser (~150 KB WebP, max 1080px).
-              </p>
+              <p className="mt-1 text-xs text-muted">{t.form.photoHint}</p>
             </div>
 
             <div className="mt-3">
@@ -779,17 +765,17 @@ export default function RecipeForm({
                 <div className="relative overflow-hidden rounded-xl border border-border-warm bg-sand">
                   <img
                     src={photoPreviewUrl}
-                    alt="Recipe preview"
+                    alt={title || t.form.photoHeading}
                     className="h-44 w-full object-cover"
                   />
                   <button
                     id="remove-photo-btn"
                     type="button"
                     onClick={handleRemovePhoto}
-                    className="absolute top-2.5 right-2.5 inline-flex cursor-pointer items-center gap-1 rounded-lg bg-ink/80 px-2.5 py-1 text-xs font-semibold text-white hover:bg-ink"
+                    className="absolute top-2.5 right-2.5 inline-flex cursor-pointer items-center gap-1 rounded-lg bg-black/75 px-2.5 py-1 text-xs font-semibold text-white hover:bg-black/90"
                   >
                     <X className="h-3.5 w-3.5" />
-                    <span>Remove</span>
+                    <span>{t.form.removePhoto}</span>
                   </button>
                 </div>
               ) : (
@@ -797,14 +783,14 @@ export default function RecipeForm({
                   htmlFor="recipe-photo-input"
                   className="flex h-44 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-border-warm bg-paper px-4 text-center transition hover:border-terracotta/60 hover:bg-sand/40"
                 >
-                  <ImagePlus className="h-7 w-7 text-terracotta" />
+                  <ImagePlus className="h-7 w-7 text-terracotta-accent" />
                   <span className="mt-2 text-sm font-semibold text-ink">
                     {compressingPhoto
-                      ? 'Compressing photo...'
-                      : 'Choose a photo'}
+                      ? t.form.compressingPhoto
+                      : t.form.choosePhoto}
                   </span>
                   <span className="mt-0.5 text-xs text-muted">
-                    JPEG, PNG, or WebP
+                    {t.form.photoFormats}
                   </span>
                 </label>
               )}
@@ -821,21 +807,23 @@ export default function RecipeForm({
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
               {compressedPhoto ? (
-                <span className="font-mono text-olive">
+                <span className="font-mono text-olive-accent">
                   {formatByteSize(compressedPhoto.originalBytes)} &rarr;{' '}
                   {formatByteSize(compressedPhoto.compressedBytes)} ·{' '}
                   {compressedPhoto.mimeType.replace('image/', '').toUpperCase()}
                 </span>
               ) : (
-                <span className="text-muted">Private per-user storage</span>
+                <span className="text-muted">{t.form.privateStorage}</span>
               )}
 
               {photoPreviewUrl && (
                 <label
                   htmlFor="recipe-photo-input"
-                  className="cursor-pointer font-semibold text-terracotta hover:underline"
+                  className="cursor-pointer font-semibold text-terracotta-accent hover:underline"
                 >
-                  {compressingPhoto ? 'Compressing...' : 'Replace photo'}
+                  {compressingPhoto
+                    ? t.form.compressing
+                    : t.form.replacePhoto}
                 </label>
               )}
             </div>
@@ -845,11 +833,9 @@ export default function RecipeForm({
         {/* Groups Multi-Select */}
         <section className="rounded-2xl border border-border-warm bg-surface p-5 shadow-xs sm:p-6">
           <h3 className="font-serif text-lg font-semibold text-ink">
-            Groups &amp; Collections
+            {t.form.groupsHeading}
           </h3>
-          <p className="mt-1 text-xs text-muted">
-            Assign one or more collections to this recipe.
-          </p>
+          <p className="mt-1 text-xs text-muted">{t.form.groupsHint}</p>
 
           <div className="mt-3 flex flex-wrap gap-2">
             {groups.map((group) => {
@@ -888,21 +874,25 @@ export default function RecipeForm({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  handleQuickAddGroup();
+                  void handleQuickAddGroup();
                 }
               }}
-              placeholder="Quick-create a new group..."
+              placeholder={t.form.quickGroupPlaceholder}
               className="flex-1 rounded-xl border border-border-warm bg-paper px-3 py-1.5 text-xs text-ink placeholder:text-muted/65 focus:border-terracotta focus:outline-none"
             />
             <button
               id="quick-create-group-btn"
               type="button"
               disabled={creatingQuickGroup || !quickGroupName.trim()}
-              onClick={handleQuickAddGroup}
+              onClick={() => {
+                void handleQuickAddGroup();
+              }}
               className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border-warm bg-paper px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sand disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Plus className="h-3.5 w-3.5 text-terracotta" />
-              <span>{creatingQuickGroup ? 'Adding...' : 'Add Group'}</span>
+              <Plus className="h-3.5 w-3.5 text-terracotta-accent" />
+              <span>
+                {creatingQuickGroup ? t.form.addingGroup : t.form.addGroup}
+              </span>
             </button>
           </div>
         </section>
@@ -912,15 +902,9 @@ export default function RecipeForm({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-serif text-lg font-semibold text-ink">
-                Ingredients *
+                {t.form.ingredientsHeading}
               </h3>
-              <p className="text-xs text-muted">
-                Use lowercase singular <code className="font-mono">base_name</code>{' '}
-                (e.g. <code className="font-mono">pomodoro</code>,{' '}
-                <code className="font-mono">garlic</code>) for fridge search.
-                Leave quantity blank for &ldquo;to taste&rdquo; /{' '}
-                <code className="font-mono">q.b.</code>
-              </p>
+              <p className="text-xs text-muted">{t.form.ingredientsHint}</p>
             </div>
             <button
               id="add-ingredient-row-btn"
@@ -930,8 +914,8 @@ export default function RecipeForm({
               }
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sand"
             >
-              <Plus className="h-3.5 w-3.5 text-terracotta" />
-              <span>Add ingredient</span>
+              <Plus className="h-3.5 w-3.5 text-terracotta-accent" />
+              <span>{t.form.addIngredient}</span>
             </button>
           </div>
 
@@ -943,7 +927,7 @@ export default function RecipeForm({
               >
                 <div className="sm:col-span-2">
                   <label className="block text-[10px] font-semibold text-muted uppercase sm:hidden">
-                    Qty
+                    {t.form.qtyLabel}
                   </label>
                   <input
                     type="text"
@@ -958,14 +942,14 @@ export default function RecipeForm({
                         ),
                       )
                     }
-                    placeholder="Qty (opt)"
+                    placeholder={t.form.qtyPlaceholder}
                     className="w-full rounded-lg border border-border-warm bg-surface px-2.5 py-1.5 font-mono text-xs text-ink focus:border-terracotta focus:outline-none"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
                   <label className="block text-[10px] font-semibold text-muted uppercase sm:hidden">
-                    Unit
+                    {t.form.unitLabel}
                   </label>
                   <input
                     type="text"
@@ -979,14 +963,14 @@ export default function RecipeForm({
                         ),
                       )
                     }
-                    placeholder="g, ml, q.b."
+                    placeholder={t.form.unitPlaceholder}
                     className="w-full rounded-lg border border-border-warm bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-terracotta focus:outline-none"
                   />
                 </div>
 
                 <div className="sm:col-span-3">
                   <label className="block text-[10px] font-semibold text-muted uppercase sm:hidden">
-                    Base name *
+                    {t.form.baseNameLabel}
                   </label>
                   <input
                     type="text"
@@ -1012,14 +996,14 @@ export default function RecipeForm({
                         ),
                       )
                     }
-                    placeholder="base_name *"
+                    placeholder={t.form.baseNamePlaceholder}
                     className="w-full rounded-lg border border-border-warm bg-surface px-2.5 py-1.5 font-mono text-xs text-ink focus:border-terracotta focus:outline-none"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
                   <label className="block text-[10px] font-semibold text-muted uppercase sm:hidden">
-                    Detail
+                    {t.form.detailLabel}
                   </label>
                   <input
                     type="text"
@@ -1033,7 +1017,7 @@ export default function RecipeForm({
                         ),
                       )
                     }
-                    placeholder="diced, ripe..."
+                    placeholder={t.form.detailPlaceholder}
                     className="w-full rounded-lg border border-border-warm bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-terracotta focus:outline-none"
                   />
                 </div>
@@ -1053,12 +1037,12 @@ export default function RecipeForm({
                         ),
                       )
                     }
-                    aria-label="Ingredient category"
+                    aria-label={t.form.categoryAria}
                     className="w-full rounded-lg border border-border-warm bg-surface px-2 py-1.5 text-xs text-ink focus:border-terracotta focus:outline-none"
                   >
                     {INGREDIENT_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
-                        {CATEGORY_LABELS[cat]}
+                        {t.categories[cat]}
                       </option>
                     ))}
                   </select>
@@ -1069,7 +1053,7 @@ export default function RecipeForm({
                     type="button"
                     disabled={idx === 0}
                     onClick={() => moveIngredient(idx, -1)}
-                    aria-label="Move ingredient up"
+                    aria-label={t.form.moveUpAria}
                     className="cursor-pointer rounded p-1 text-muted hover:bg-sand disabled:opacity-30"
                   >
                     <ArrowUp className="h-3.5 w-3.5" />
@@ -1078,7 +1062,7 @@ export default function RecipeForm({
                     type="button"
                     disabled={idx === ingredients.length - 1}
                     onClick={() => moveIngredient(idx, 1)}
-                    aria-label="Move ingredient down"
+                    aria-label={t.form.moveDownAria}
                     className="cursor-pointer rounded p-1 text-muted hover:bg-sand disabled:opacity-30"
                   >
                     <ArrowDown className="h-3.5 w-3.5" />
@@ -1091,8 +1075,8 @@ export default function RecipeForm({
                         prev.filter((item) => item.key !== row.key),
                       )
                     }
-                    aria-label="Remove ingredient"
-                    className="cursor-pointer rounded p-1 text-muted hover:bg-red-50 hover:text-red-700 disabled:opacity-30"
+                    aria-label={t.form.removeIngredientAria}
+                    className="cursor-pointer rounded p-1 text-muted hover:bg-danger-bg hover:text-danger-accent disabled:opacity-30"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -1106,7 +1090,7 @@ export default function RecipeForm({
         <section className="rounded-2xl border border-border-warm bg-surface p-5 shadow-xs sm:p-6">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-serif text-lg font-semibold text-ink">
-              Preparation Steps
+              {t.form.stepsHeading}
             </h3>
             <button
               id="add-instruction-step-btn"
@@ -1114,8 +1098,8 @@ export default function RecipeForm({
               onClick={() => setInstructions((prev) => [...prev, ''])}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sand"
             >
-              <Plus className="h-3.5 w-3.5 text-terracotta" />
-              <span>Add step</span>
+              <Plus className="h-3.5 w-3.5 text-terracotta-accent" />
+              <span>{t.form.addStep}</span>
             </button>
           </div>
 
@@ -1133,7 +1117,7 @@ export default function RecipeForm({
                       prev.map((s, i) => (i === idx ? e.target.value : s)),
                     )
                   }
-                  placeholder={`Step ${idx + 1}...`}
+                  placeholder={t.form.stepPlaceholder(idx + 1)}
                   className="flex-1 resize-y rounded-xl border border-border-warm bg-paper px-3 py-2 text-sm text-ink placeholder:text-muted/60 focus:border-terracotta focus:outline-none"
                 />
                 <div className="flex flex-col gap-1 pt-1">
@@ -1141,7 +1125,7 @@ export default function RecipeForm({
                     type="button"
                     disabled={idx === 0}
                     onClick={() => moveInstruction(idx, -1)}
-                    aria-label="Move step up"
+                    aria-label={t.form.moveStepUpAria}
                     className="cursor-pointer rounded p-1 text-muted hover:bg-sand disabled:opacity-30"
                   >
                     <ArrowUp className="h-3.5 w-3.5" />
@@ -1150,7 +1134,7 @@ export default function RecipeForm({
                     type="button"
                     disabled={idx === instructions.length - 1}
                     onClick={() => moveInstruction(idx, 1)}
-                    aria-label="Move step down"
+                    aria-label={t.form.moveStepDownAria}
                     className="cursor-pointer rounded p-1 text-muted hover:bg-sand disabled:opacity-30"
                   >
                     <ArrowDown className="h-3.5 w-3.5" />
@@ -1163,8 +1147,8 @@ export default function RecipeForm({
                         prev.filter((_, i) => i !== idx),
                       )
                     }
-                    aria-label="Remove step"
-                    className="cursor-pointer rounded p-1 text-muted hover:bg-red-50 hover:text-red-700 disabled:opacity-30"
+                    aria-label={t.form.removeStepAria}
+                    className="cursor-pointer rounded p-1 text-muted hover:bg-danger-bg hover:text-danger-accent disabled:opacity-30"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -1181,14 +1165,14 @@ export default function RecipeForm({
               htmlFor="recipe-notes-input"
               className="font-serif text-lg font-semibold text-ink"
             >
-              Kitchen Notes
+              {t.form.kitchenNotesLabel}
             </label>
             <textarea
               id="recipe-notes-input"
               rows={4}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Substitutions, oven quirks, storage tips..."
+              placeholder={t.form.kitchenNotesPlaceholder}
               className="mt-3 w-full resize-y rounded-xl border border-border-warm bg-paper px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/60 focus:border-terracotta focus:outline-none"
             />
           </section>
@@ -1196,9 +1180,9 @@ export default function RecipeForm({
           <section className="rounded-2xl border border-border-warm bg-surface p-5 shadow-xs sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Link2 className="h-4 w-4 text-terracotta" />
+                <Link2 className="h-4 w-4 text-terracotta-accent" />
                 <h3 className="font-serif text-lg font-semibold text-ink">
-                  External Links
+                  {t.form.externalLinksHeading}
                 </h3>
               </div>
               <button
@@ -1209,14 +1193,14 @@ export default function RecipeForm({
                 }
                 className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border-warm bg-paper px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sand"
               >
-                <Plus className="h-3.5 w-3.5 text-terracotta" />
-                <span>Add link</span>
+                <Plus className="h-3.5 w-3.5 text-terracotta-accent" />
+                <span>{t.form.addLink}</span>
               </button>
             </div>
 
             {externalLinks.length === 0 ? (
               <p className="mt-3 rounded-xl border border-dashed border-border-warm p-4 text-center text-xs text-muted">
-                Save TikTok, Instagram, YouTube, or food blog references here.
+                {t.form.noLinksHint}
               </p>
             ) : (
               <div className="mt-3 space-y-2.5">
@@ -1253,7 +1237,7 @@ export default function RecipeForm({
                           ),
                         )
                       }
-                      placeholder="Label (auto-filled)"
+                      placeholder={t.form.linkLabelPlaceholder}
                       className="w-full rounded-lg border border-border-warm bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-terracotta focus:outline-none sm:w-36"
                     />
                     <button
@@ -1263,8 +1247,8 @@ export default function RecipeForm({
                           prev.filter((item) => item.key !== row.key),
                         )
                       }
-                      aria-label="Remove external link"
-                      className="self-end cursor-pointer rounded p-1.5 text-muted hover:bg-red-50 hover:text-red-700 sm:self-center"
+                      aria-label={t.form.removeLinkAria}
+                      className="self-end cursor-pointer rounded p-1.5 text-muted hover:bg-danger-bg hover:text-danger-accent sm:self-center"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1282,7 +1266,7 @@ export default function RecipeForm({
             onClick={onCancel}
             className="cursor-pointer rounded-xl border border-border-warm bg-surface px-4 py-2.5 text-sm font-medium text-ink hover:bg-sand"
           >
-            Cancel
+            {t.common.cancel}
           </button>
           <button
             id="save-recipe-submit-btn"
@@ -1293,8 +1277,9 @@ export default function RecipeForm({
             <Save className="h-4 w-4" />
             <span>
               {saving
-                ? 'Saving...'
-                : (submitLabel ?? (isEditing ? 'Save Changes' : 'Save Recipe'))}
+                ? t.common.saving
+                : (submitLabel ??
+                  (isEditing ? t.form.saveChanges : t.form.saveRecipe))}
             </span>
           </button>
         </div>

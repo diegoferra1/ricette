@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlarmClock,
   ArrowLeft,
   ArrowRight,
+  BellRing,
   Check,
   ChefHat,
   Clock,
@@ -9,11 +11,15 @@ import {
   EyeOff,
   ListChecks,
   Minus,
+  Pause,
+  Play,
   Plus,
   RotateCcw,
+  Timer,
   Users,
   X,
 } from 'lucide-react';
+import { useI18n } from '../hooks/useI18n';
 import { useWakeLock } from '../hooks/useWakeLock';
 import {
   QUICK_SCALE_MULTIPLIERS,
@@ -22,6 +28,16 @@ import {
   formatServingsValue,
   stepServings,
 } from '../lib/servingsScale';
+import {
+  DEFAULT_MANUAL_TIMER_SECONDS,
+  clampTimerSeconds,
+  formatDurationSummary,
+  formatTimerClock,
+  parseStepDurations,
+  playTimerChime,
+  primeTimerAudio,
+  type DetectedStepDuration,
+} from '../lib/stepTimers';
 import type { RecipeWithRelations, SharedRecipe } from '../types/recipe';
 
 interface CookModeViewProps {
@@ -32,6 +48,321 @@ interface CookModeViewProps {
   onExit: () => void;
 }
 
+type TimerStatus = 'ready' | 'running' | 'paused' | 'done';
+
+interface CookTimer {
+  id: string;
+  label: string;
+  stepIndex: number | null;
+  sourceKey: string | null;
+  presetSeconds: number;
+  remainingSeconds: number;
+  endTimeMs: number | null;
+  status: TimerStatus;
+  autoStaged: boolean;
+  rangeHint: string | null;
+}
+
+function makeTimerId(): string {
+  return `timer-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function getTimerDisplayRemaining(timer: CookTimer, nowMs: number): number {
+  if (timer.status === 'running' && timer.endTimeMs !== null) {
+    return Math.max(0, Math.ceil((timer.endTimeMs - nowMs) / 1000));
+  }
+  return timer.remainingSeconds;
+}
+
+interface TimerCardProps {
+  timer: CookTimer;
+  highlighted: boolean;
+  onAdjustPreset: (timerId: string, deltaSeconds: number) => void;
+  onSetPreset: (timerId: string, nextSeconds: number) => void;
+  onStart: (timerId: string) => void;
+  onPause: (timerId: string) => void;
+  onResume: (timerId: string) => void;
+  onReset: (timerId: string) => void;
+  onDismiss: (timerId: string) => void;
+}
+
+function TimerCard({
+  timer,
+  highlighted,
+  onAdjustPreset,
+  onSetPreset,
+  onStart,
+  onPause,
+  onResume,
+  onReset,
+  onDismiss,
+}: TimerCardProps) {
+  const { t } = useI18n();
+  const [draftMinutes, setDraftMinutes] = useState<string | null>(null);
+  const [draftSeconds, setDraftSeconds] = useState<string | null>(null);
+
+  const presetMinutes = Math.floor(timer.presetSeconds / 60);
+  const presetSecondsPart = timer.presetSeconds % 60;
+
+  const progressRatio =
+    timer.presetSeconds > 0
+      ? Math.min(
+          1,
+          Math.max(0, 1 - timer.remainingSeconds / timer.presetSeconds),
+        )
+      : 0;
+
+  const isDone = timer.status === 'done';
+  const isReady = timer.status === 'ready';
+  const isRunning = timer.status === 'running';
+
+  function handleMinutesChange(raw: string) {
+    const cleaned = raw.replace(/\D/g, '').slice(0, 4);
+    setDraftMinutes(cleaned);
+    if (cleaned === '') {
+      if (presetSecondsPart > 0) {
+        onSetPreset(timer.id, presetSecondsPart);
+      }
+      return;
+    }
+    const mins = Math.min(1439, Number(cleaned));
+    onSetPreset(timer.id, clampTimerSeconds(mins * 60 + presetSecondsPart));
+  }
+
+  function handleSecondsChange(raw: string) {
+    const cleaned = raw.replace(/\D/g, '').slice(0, 2);
+    setDraftSeconds(cleaned);
+    if (cleaned === '') {
+      if (presetMinutes > 0) {
+        onSetPreset(timer.id, presetMinutes * 60);
+      }
+      return;
+    }
+    const secs = Math.min(59, Number(cleaned));
+    onSetPreset(timer.id, clampTimerSeconds(presetMinutes * 60 + secs));
+  }
+
+  function commitMinutesBlur() {
+    const mins =
+      draftMinutes !== null && draftMinutes !== ''
+        ? Math.min(1439, Number(draftMinutes))
+        : presetMinutes;
+    setDraftMinutes(null);
+    onSetPreset(timer.id, clampTimerSeconds(mins * 60 + presetSecondsPart));
+  }
+
+  function commitSecondsBlur() {
+    const secs =
+      draftSeconds !== null && draftSeconds !== ''
+        ? Math.min(59, Number(draftSeconds))
+        : presetSecondsPart;
+    setDraftSeconds(null);
+    onSetPreset(timer.id, clampTimerSeconds(presetMinutes * 60 + secs));
+  }
+
+  return (
+    <div
+      data-timer-status={timer.status}
+      className={`flex min-w-[270px] flex-1 flex-col gap-2 rounded-2xl border p-3 transition sm:max-w-sm ${
+        isDone
+          ? 'border-terracotta bg-terracotta/12 shadow-md ring-2 ring-terracotta/45'
+          : highlighted
+            ? 'border-terracotta/70 bg-paper ring-2 ring-terracotta/30'
+            : isRunning
+              ? 'border-olive/50 bg-paper'
+              : 'border-border-warm bg-paper'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {isDone ? (
+              <BellRing className="h-3.5 w-3.5 shrink-0 animate-bounce text-terracotta-accent" />
+            ) : (
+              <Timer className="h-3.5 w-3.5 shrink-0 text-terracotta-accent" />
+            )}
+            <span className="truncate text-xs font-semibold text-ink">
+              {timer.label}
+            </span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                isDone
+                  ? 'bg-terracotta text-white'
+                  : isRunning
+                    ? 'bg-olive/15 text-olive-accent'
+                    : timer.status === 'paused'
+                      ? 'bg-warning-bg text-warning-text'
+                      : 'bg-sand text-muted'
+              }`}
+            >
+              {isDone
+                ? t.cook.timerDone
+                : isRunning
+                  ? t.cook.timerRunning
+                  : timer.status === 'paused'
+                    ? t.cook.timerPaused
+                    : t.cook.timerReady}
+            </span>
+          </div>
+          {timer.rangeHint && (
+            <p className="mt-0.5 text-[11px] text-muted">{timer.rangeHint}</p>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onDismiss(timer.id)}
+          aria-label={t.cook.timerDismiss}
+          title={t.cook.timerDismiss}
+          className="cursor-pointer rounded-lg p-1 text-muted transition hover:bg-sand hover:text-ink"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {/* Countdown Readout + Primary Action Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span
+          className={`font-mono text-2xl font-bold tracking-tight ${
+            isDone ? 'text-terracotta-accent' : 'text-ink'
+          }`}
+        >
+          {formatTimerClock(timer.remainingSeconds)}
+        </span>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {isReady && (
+            <button
+              type="button"
+              onClick={() => onStart(timer.id)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-olive px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-olive/90"
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>{t.cook.timerStart}</span>
+            </button>
+          )}
+
+          {isRunning && (
+            <button
+              type="button"
+              onClick={() => onPause(timer.id)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-terracotta px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-terracotta-dark"
+            >
+              <Pause className="h-3.5 w-3.5" />
+              <span>{t.cook.timerPause}</span>
+            </button>
+          )}
+
+          {timer.status === 'paused' && (
+            <button
+              type="button"
+              onClick={() => onResume(timer.id)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-olive px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-olive/90"
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>{t.cook.timerResume}</span>
+            </button>
+          )}
+
+          {!isReady && (
+            <button
+              type="button"
+              onClick={() => {
+                setDraftMinutes(null);
+                setDraftSeconds(null);
+                onReset(timer.id);
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border-warm bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink transition hover:bg-sand"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>{t.cook.timerReset}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Editable Preset Controls (only while ready — before start or after reset) */}
+      {isReady && (
+        <div className="space-y-2 border-t border-border-warm/80 pt-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <label className="inline-flex items-center gap-1 rounded-lg border border-border-warm bg-surface px-2 py-1 text-xs">
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label={t.cook.timerMinutesAria}
+                value={draftMinutes ?? String(presetMinutes)}
+                onFocus={() => setDraftMinutes(String(presetMinutes))}
+                onChange={(e) => handleMinutesChange(e.target.value)}
+                onBlur={commitMinutesBlur}
+                className="w-10 bg-transparent text-center font-mono font-semibold text-ink focus:outline-none"
+              />
+              <span className="text-[11px] text-muted">
+                {t.cook.timerMinutesShort}
+              </span>
+            </label>
+
+            <span className="font-mono text-xs text-muted">:</span>
+
+            <label className="inline-flex items-center gap-1 rounded-lg border border-border-warm bg-surface px-2 py-1 text-xs">
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label={t.cook.timerSecondsAria}
+                value={
+                  draftSeconds ?? String(presetSecondsPart).padStart(2, '0')
+                }
+                onFocus={() =>
+                  setDraftSeconds(String(presetSecondsPart).padStart(2, '0'))
+                }
+                onChange={(e) => handleSecondsChange(e.target.value)}
+                onBlur={commitSecondsBlur}
+                className="w-8 bg-transparent text-center font-mono font-semibold text-ink focus:outline-none"
+              />
+              <span className="text-[11px] text-muted">
+                {t.cook.timerSecondsShort}
+              </span>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap gap-1">
+            {[
+              { label: '-1m', delta: -60 },
+              { label: '-30s', delta: -30 },
+              { label: '+30s', delta: 30 },
+              { label: '+1m', delta: 60 },
+            ].map((btn) => (
+              <button
+                key={btn.label}
+                type="button"
+                onClick={() => {
+                  setDraftMinutes(null);
+                  setDraftSeconds(null);
+                  onAdjustPreset(timer.id, btn.delta);
+                }}
+                className="cursor-pointer rounded-lg border border-border-warm bg-surface px-2 py-1 font-mono text-[11px] font-semibold text-ink transition hover:bg-sand"
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Progress Bar for active/paused/done timers */}
+      {!isReady && (
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-sand">
+          <div
+            className={`h-full transition-all duration-200 ${
+              isDone ? 'bg-terracotta' : 'bg-olive'
+            }`}
+            style={{ width: `${Math.round(progressRatio * 100)}%` }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function CookModeView({
   recipe,
   photoUrl,
@@ -39,6 +370,7 @@ export default function CookModeView({
   initialMultiplier,
   onExit,
 }: CookModeViewProps) {
+  const { locale, t } = useI18n();
   const [targetServings, setTargetServings] = useState<number | null>(
     initialServings ?? recipe.servings,
   );
@@ -57,6 +389,13 @@ export default function CookModeView({
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [mobileTab, setMobileTab] = useState<'steps' | 'ingredients'>('steps');
 
+  const [timers, setTimers] = useState<CookTimer[]>([]);
+  const [highlightedTimerId, setHighlightedTimerId] = useState<string | null>(
+    null,
+  );
+  const dismissedAutoKeysRef = useRef<Set<string>>(new Set());
+  const manualCounterRef = useRef(0);
+
   const wakeLock = useWakeLock({ autoEnable: true });
 
   const scaleFactor = computeScaleFactor(
@@ -68,20 +407,138 @@ export default function CookModeView({
   const clampedStepIndex =
     totalSteps > 0 ? Math.min(activeStepIndex, totalSteps - 1) : 0;
 
+  const stepDurations = useMemo(
+    () => recipe.instructions.map((step) => parseStepDurations(step)),
+    [recipe.instructions],
+  );
+
+  // Auto-stage first detected duration of focused step in a READY (manual-start) state
   useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onExit();
-        return;
+    if (stepViewMode !== 'focused' || totalSteps === 0) {
+      return;
+    }
+
+    const durations = stepDurations[clampedStepIndex] ?? [];
+    const primary = durations[0];
+    const primarySourceKey = primary
+      ? `step-${clampedStepIndex}-${primary.id}`
+      : null;
+
+    setTimers((prev) => {
+      const kept = prev.filter((tm) => !(tm.autoStaged && tm.status === 'ready'));
+      if (!primary || !primarySourceKey) {
+        return kept.length === prev.length ? prev : kept;
+      }
+      if (
+        kept.some((tm) => tm.sourceKey === primarySourceKey) ||
+        dismissedAutoKeysRef.current.has(primarySourceKey)
+      ) {
+        return kept.length === prev.length ? prev : kept;
       }
 
+      const rangeHint = primary.isRange
+        ? t.cook.timerRangeHint(
+            formatDurationSummary(primary.minSeconds, locale),
+            formatDurationSummary(primary.maxSeconds, locale),
+          )
+        : null;
+
+      return [
+        ...kept,
+        {
+          id: makeTimerId(),
+          label: `${t.cook.stepTimerLabel(clampedStepIndex + 1)} · ${primary.rawText}`,
+          stepIndex: clampedStepIndex,
+          sourceKey: primarySourceKey,
+          presetSeconds: primary.seconds,
+          remainingSeconds: primary.seconds,
+          endTimeMs: null,
+          status: 'ready',
+          autoStaged: true,
+          rangeHint,
+        },
+      ];
+    });
+  }, [stepViewMode, totalSteps, clampedStepIndex, stepDurations, locale, t]);
+
+  // Clear temporary highlight flash
+  useEffect(() => {
+    if (!highlightedTimerId) return;
+    const handle = window.setTimeout(() => setHighlightedTimerId(null), 1100);
+    return () => window.clearTimeout(handle);
+  }, [highlightedTimerId]);
+
+  const hasRunningTimers = useMemo(
+    () => timers.some((tm) => tm.status === 'running'),
+    [timers],
+  );
+
+  // Wall-clock tick loop while any timer is running
+  useEffect(() => {
+    if (!hasRunningTimers) return;
+
+    const intervalId = window.setInterval(() => {
+      const nowMs = Date.now();
+      let finishedNow = false;
+
+      setTimers((prev) => {
+        let changed = false;
+        const next = prev.map((tm) => {
+          if (tm.status !== 'running' || tm.endTimeMs === null) {
+            return tm;
+          }
+          const nextRemaining = Math.max(
+            0,
+            Math.ceil((tm.endTimeMs - nowMs) / 1000),
+          );
+          if (nextRemaining === 0) {
+            changed = true;
+            finishedNow = true;
+            return {
+              ...tm,
+              remainingSeconds: 0,
+              endTimeMs: null,
+              status: 'done' as const,
+            };
+          }
+          if (nextRemaining !== tm.remainingSeconds) {
+            changed = true;
+            return {
+              ...tm,
+              remainingSeconds: nextRemaining,
+            };
+          }
+          return tm;
+        });
+
+        return changed ? next : prev;
+      });
+
+      if (finishedNow) {
+        playTimerChime();
+      }
+    }, 250);
+
+    return () => window.clearInterval(intervalId);
+  }, [hasRunningTimers]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
       const target = event.target;
       if (
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
         target instanceof HTMLSelectElement
       ) {
+        if (event.key === 'Escape') {
+          target.blur();
+        }
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onExit();
         return;
       }
 
@@ -99,6 +556,180 @@ export default function CookModeView({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onExit, stepViewMode, totalSteps]);
+
+  const stageStepDuration = useCallback(
+    (stepIndex: number, duration: DetectedStepDuration) => {
+      const sourceKey = `step-${stepIndex}-${duration.id}`;
+      dismissedAutoKeysRef.current.delete(sourceKey);
+
+      setTimers((prev) => {
+        const existing = prev.find((tm) => tm.sourceKey === sourceKey);
+        if (existing) {
+          setHighlightedTimerId(existing.id);
+          if (existing.autoStaged) {
+            return prev.map((tm) =>
+              tm.id === existing.id ? { ...tm, autoStaged: false } : tm,
+            );
+          }
+          return prev;
+        }
+
+        const newId = makeTimerId();
+        setHighlightedTimerId(newId);
+        const rangeHint = duration.isRange
+          ? t.cook.timerRangeHint(
+              formatDurationSummary(duration.minSeconds, locale),
+              formatDurationSummary(duration.maxSeconds, locale),
+            )
+          : null;
+
+        return [
+          ...prev,
+          {
+            id: newId,
+            label: `${t.cook.stepTimerLabel(stepIndex + 1)} · ${duration.rawText}`,
+            stepIndex,
+            sourceKey,
+            presetSeconds: duration.seconds,
+            remainingSeconds: duration.seconds,
+            endTimeMs: null,
+            status: 'ready',
+            autoStaged: false,
+            rangeHint,
+          },
+        ];
+      });
+    },
+    [locale, t.cook],
+  );
+
+  function addManualTimer() {
+    manualCounterRef.current += 1;
+    const newId = makeTimerId();
+    setHighlightedTimerId(newId);
+    setTimers((prev) => [
+      ...prev,
+      {
+        id: newId,
+        label: t.cook.manualTimerLabel(manualCounterRef.current),
+        stepIndex: null,
+        sourceKey: null,
+        presetSeconds: DEFAULT_MANUAL_TIMER_SECONDS,
+        remainingSeconds: DEFAULT_MANUAL_TIMER_SECONDS,
+        endTimeMs: null,
+        status: 'ready',
+        autoStaged: false,
+        rangeHint: null,
+      },
+    ]);
+  }
+
+  function handleAdjustPreset(timerId: string, deltaSeconds: number) {
+    setTimers((prev) =>
+      prev.map((tm) => {
+        if (tm.id !== timerId || tm.status !== 'ready') return tm;
+        const nextSeconds = clampTimerSeconds(tm.presetSeconds + deltaSeconds);
+        return {
+          ...tm,
+          presetSeconds: nextSeconds,
+          remainingSeconds: nextSeconds,
+          autoStaged: false,
+        };
+      }),
+    );
+  }
+
+  function handleSetPreset(timerId: string, nextSeconds: number) {
+    const clamped = clampTimerSeconds(nextSeconds);
+    setTimers((prev) =>
+      prev.map((tm) => {
+        if (tm.id !== timerId || tm.status !== 'ready') return tm;
+        return {
+          ...tm,
+          presetSeconds: clamped,
+          remainingSeconds: clamped,
+          autoStaged: false,
+        };
+      }),
+    );
+  }
+
+  function handleStartTimer(timerId: string) {
+    primeTimerAudio();
+    const nowMs = Date.now();
+    setTimers((prev) =>
+      prev.map((tm) => {
+        if (tm.id !== timerId || tm.status !== 'ready') return tm;
+        const secs = clampTimerSeconds(tm.presetSeconds);
+        return {
+          ...tm,
+          presetSeconds: secs,
+          remainingSeconds: secs,
+          endTimeMs: nowMs + secs * 1000,
+          status: 'running',
+          autoStaged: false,
+        };
+      }),
+    );
+  }
+
+  function handlePauseTimer(timerId: string) {
+    const nowMs = Date.now();
+    setTimers((prev) =>
+      prev.map((tm) => {
+        if (tm.id !== timerId || tm.status !== 'running') return tm;
+        const remaining = getTimerDisplayRemaining(tm, nowMs);
+        return {
+          ...tm,
+          remainingSeconds: remaining,
+          endTimeMs: null,
+          status: remaining === 0 ? 'done' : 'paused',
+        };
+      }),
+    );
+  }
+
+  function handleResumeTimer(timerId: string) {
+    primeTimerAudio();
+    const nowMs = Date.now();
+    setTimers((prev) =>
+      prev.map((tm) => {
+        if (tm.id !== timerId || tm.status !== 'paused') return tm;
+        const secs = Math.max(1, tm.remainingSeconds);
+        return {
+          ...tm,
+          remainingSeconds: secs,
+          endTimeMs: nowMs + secs * 1000,
+          status: 'running',
+        };
+      }),
+    );
+  }
+
+  function handleResetTimer(timerId: string) {
+    setTimers((prev) =>
+      prev.map((tm) => {
+        if (tm.id !== timerId) return tm;
+        return {
+          ...tm,
+          remainingSeconds: tm.presetSeconds,
+          endTimeMs: null,
+          status: 'ready',
+          autoStaged: false,
+        };
+      }),
+    );
+  }
+
+  function handleDismissTimer(timerId: string) {
+    setTimers((prev) => {
+      const target = prev.find((tm) => tm.id === timerId);
+      if (target?.autoStaged && target.sourceKey) {
+        dismissedAutoKeysRef.current.add(target.sourceKey);
+      }
+      return prev.filter((tm) => tm.id !== timerId);
+    });
+  }
 
   function toggleIngredient(ingredientId: string) {
     setCheckedIngredientIds((prev) => {
@@ -150,6 +781,7 @@ export default function CookModeView({
     checkedIngredientIds.size > 0 || checkedSteps.size > 0;
   const isScaled = Math.abs(scaleFactor - 1) > 0.001;
   const currentStepText = recipe.instructions[clampedStepIndex] ?? '';
+  const currentStepDurations = stepDurations[clampedStepIndex] ?? [];
   const isCurrentStepChecked = checkedSteps.has(clampedStepIndex);
   const totalMinutes =
     (recipe.prep_time_minutes ?? 0) + (recipe.cook_time_minutes ?? 0);
@@ -170,32 +802,30 @@ export default function CookModeView({
               className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-3 py-2 text-xs font-semibold text-ink transition hover:bg-sand sm:text-sm"
             >
               <X className="h-4 w-4" />
-              <span>Exit Cook Mode</span>
+              <span>{t.cook.exitCookMode}</span>
             </button>
 
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <ChefHat className="h-4 w-4 shrink-0 text-terracotta" />
+                <ChefHat className="h-4 w-4 shrink-0 text-terracotta-accent" />
                 <h2 className="truncate font-serif text-lg font-semibold text-ink sm:text-xl">
                   {recipe.title}
                 </h2>
               </div>
               <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
                 <span>
-                  {checkedIngredientsLabel(
+                  {t.cook.ingredientsProgress(
                     checkedIngredientIds.size,
                     recipe.ingredients.length,
                   )}
                 </span>
                 {totalSteps > 0 && (
-                  <span>
-                    {checkedSteps.size}/{totalSteps} steps done
-                  </span>
+                  <span>{t.cook.stepsDone(checkedSteps.size, totalSteps)}</span>
                 )}
                 {totalMinutes > 0 && (
                   <span className="hidden items-center gap-1 sm:inline-flex">
-                    <Clock className="h-3 w-3 text-terracotta" />
-                    {totalMinutes}m total
+                    <Clock className="h-3 w-3 text-terracotta-accent" />
+                    {t.cook.totalTime(totalMinutes)}
                   </span>
                 )}
               </div>
@@ -206,10 +836,10 @@ export default function CookModeView({
           <div className="flex flex-wrap items-center gap-2">
             {recipe.servings !== null ? (
               <div
-                aria-label="Cook mode servings scaler"
+                aria-label={t.cook.servingsScalerAria}
                 className="inline-flex items-center gap-1 rounded-xl border border-border-warm bg-paper px-2 py-1 text-xs font-semibold text-ink"
               >
-                <Users className="mr-0.5 h-3.5 w-3.5 text-terracotta" />
+                <Users className="mr-0.5 h-3.5 w-3.5 text-terracotta-accent" />
                 <button
                   id="cook-servings-dec"
                   type="button"
@@ -218,14 +848,15 @@ export default function CookModeView({
                       stepServings(prev ?? recipe.servings ?? 1, -1),
                     )
                   }
-                  aria-label="Decrease servings"
+                  aria-label={t.cook.decreaseServings}
                   className="cursor-pointer rounded-lg p-1 text-muted hover:bg-sand hover:text-ink"
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </button>
                 <span className="min-w-20 text-center font-mono">
-                  {formatServingsValue(targetServings ?? recipe.servings)}{' '}
-                  servings
+                  {t.cook.servingsLabel(
+                    formatServingsValue(targetServings ?? recipe.servings),
+                  )}
                 </span>
                 <button
                   id="cook-servings-inc"
@@ -235,7 +866,7 @@ export default function CookModeView({
                       stepServings(prev ?? recipe.servings ?? 1, 1),
                     )
                   }
-                  aria-label="Increase servings"
+                  aria-label={t.cook.increaseServings}
                   className="cursor-pointer rounded-lg p-1 text-muted hover:bg-sand hover:text-ink"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -244,7 +875,7 @@ export default function CookModeView({
                   <button
                     type="button"
                     onClick={resetScale}
-                    title="Reset servings"
+                    title={t.cook.resetServings}
                     className="ml-1 cursor-pointer rounded-lg bg-sand px-2 py-0.5 text-[11px] text-ink hover:bg-border-warm"
                   >
                     1×
@@ -282,12 +913,12 @@ export default function CookModeView({
                 }}
                 title={
                   wakeLock.active
-                    ? 'Screen Wake Lock active — click to allow screen sleep'
-                    : 'Keep screen awake while cooking'
+                    ? t.cook.wakeLockActiveTitle
+                    : t.cook.wakeLockInactiveTitle
                 }
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                   wakeLock.active
-                    ? 'border-olive/35 bg-olive/12 text-olive'
+                    ? 'border-olive/35 bg-olive/12 text-olive-accent'
                     : 'border-border-warm bg-paper text-muted hover:bg-sand hover:text-ink'
                 }`}
               >
@@ -297,16 +928,20 @@ export default function CookModeView({
                   <EyeOff className="h-3.5 w-3.5" />
                 )}
                 <span>
-                  Screen Awake {wakeLock.active ? 'ON' : 'OFF'}
+                  {wakeLock.active
+                    ? t.cook.screenAwakeOn
+                    : t.cook.screenAwakeOff}
                 </span>
               </button>
             ) : (
               <span
-                title="Screen Wake Lock is not supported in this browser"
+                title={t.cook.wakeLockUnavailableTitle}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-3 py-2 text-xs text-muted"
               >
                 <EyeOff className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Wake Lock N/A</span>
+                <span className="hidden sm:inline">
+                  {t.cook.wakeLockUnavailable}
+                </span>
               </span>
             )}
 
@@ -318,7 +953,7 @@ export default function CookModeView({
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-3 py-2 text-xs font-medium text-muted hover:bg-sand hover:text-ink"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Reset checks</span>
+                <span className="hidden sm:inline">{t.cook.resetChecks}</span>
               </button>
             )}
           </div>
@@ -335,7 +970,7 @@ export default function CookModeView({
                 : 'bg-paper text-muted hover:bg-sand'
             }`}
           >
-            Steps ({checkedSteps.size}/{totalSteps})
+            {t.cook.stepsTab(checkedSteps.size, totalSteps)}
           </button>
           <button
             type="button"
@@ -346,7 +981,10 @@ export default function CookModeView({
                 : 'bg-paper text-muted hover:bg-sand'
             }`}
           >
-            Ingredients ({checkedIngredientIds.size}/{recipe.ingredients.length})
+            {t.cook.ingredientsTab(
+              checkedIngredientIds.size,
+              recipe.ingredients.length,
+            )}
           </button>
         </div>
       </header>
@@ -363,21 +1001,21 @@ export default function CookModeView({
             <div className="rounded-2xl border border-border-warm bg-surface p-5 shadow-xs">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <ListChecks className="h-5 w-5 text-olive" />
+                  <ListChecks className="h-5 w-5 text-olive-accent" />
                   <h3 className="font-serif text-xl font-semibold text-ink">
-                    Ingredients
+                    {t.cook.ingredientsHeading}
                   </h3>
                 </div>
                 {isScaled && (
-                  <span className="rounded-full bg-terracotta/12 px-2.5 py-0.5 font-mono text-xs font-semibold text-terracotta-dark">
-                    {formatServingsValue(scaleFactor)}× scaled
+                  <span className="rounded-full bg-terracotta/12 px-2.5 py-0.5 font-mono text-xs font-semibold text-terracotta-accent">
+                    {t.cook.scaledBadge(formatServingsValue(scaleFactor))}
                   </span>
                 )}
               </div>
 
               {recipe.ingredients.length === 0 ? (
                 <p className="mt-4 text-sm text-muted">
-                  No structured ingredients recorded for this recipe.
+                  {t.cook.noIngredients}
                 </p>
               ) : (
                 <ul className="mt-4 divide-y divide-border-warm">
@@ -405,7 +1043,7 @@ export default function CookModeView({
                             }`}
                           >
                             <div className="flex flex-wrap items-baseline gap-2">
-                              <span className="font-mono text-sm font-semibold text-terracotta">
+                              <span className="font-mono text-sm font-semibold text-terracotta-accent">
                                 {formatScaledQuantity(
                                   ing.quantity,
                                   ing.unit,
@@ -450,43 +1088,54 @@ export default function CookModeView({
             <div className="rounded-2xl border border-border-warm bg-surface p-5 shadow-xs sm:p-7">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-warm pb-4">
                 <h3 className="font-serif text-xl font-semibold text-ink sm:text-2xl">
-                  Preparation
+                  {t.cook.preparationHeading}
                 </h3>
 
-                {totalSteps > 1 && (
-                  <div className="inline-flex rounded-xl border border-border-warm bg-paper p-1 text-xs font-semibold">
-                    <button
-                      id="cook-mode-focused-tab"
-                      type="button"
-                      onClick={() => setStepViewMode('focused')}
-                      className={`cursor-pointer rounded-lg px-3 py-1.5 transition ${
-                        stepViewMode === 'focused'
-                          ? 'bg-terracotta text-white'
-                          : 'text-muted hover:text-ink'
-                      }`}
-                    >
-                      Focus Step
-                    </button>
-                    <button
-                      id="cook-mode-all-tab"
-                      type="button"
-                      onClick={() => setStepViewMode('all')}
-                      className={`cursor-pointer rounded-lg px-3 py-1.5 transition ${
-                        stepViewMode === 'all'
-                          ? 'bg-terracotta text-white'
-                          : 'text-muted hover:text-ink'
-                      }`}
-                    >
-                      All Steps
-                    </button>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    id="cook-add-timer-btn"
+                    type="button"
+                    onClick={addManualTimer}
+                    title={t.cook.addTimerTitle}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-sand"
+                  >
+                    <AlarmClock className="h-3.5 w-3.5 text-terracotta-accent" />
+                    <span>{t.cook.addTimer}</span>
+                  </button>
+
+                  {totalSteps > 1 && (
+                    <div className="inline-flex rounded-xl border border-border-warm bg-paper p-1 text-xs font-semibold">
+                      <button
+                        id="cook-mode-focused-tab"
+                        type="button"
+                        onClick={() => setStepViewMode('focused')}
+                        className={`cursor-pointer rounded-lg px-3 py-1.5 transition ${
+                          stepViewMode === 'focused'
+                            ? 'bg-terracotta text-white'
+                            : 'text-muted hover:text-ink'
+                        }`}
+                      >
+                        {t.cook.focusStep}
+                      </button>
+                      <button
+                        id="cook-mode-all-tab"
+                        type="button"
+                        onClick={() => setStepViewMode('all')}
+                        className={`cursor-pointer rounded-lg px-3 py-1.5 transition ${
+                          stepViewMode === 'all'
+                            ? 'bg-terracotta text-white'
+                            : 'text-muted hover:text-ink'
+                        }`}
+                      >
+                        {t.cook.allSteps}
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {totalSteps === 0 ? (
-                <p className="mt-5 text-base text-muted">
-                  No preparation steps recorded for this recipe.
-                </p>
+                <p className="mt-5 text-base text-muted">{t.cook.noSteps}</p>
               ) : stepViewMode === 'focused' ? (
                 <div className="mt-6 space-y-6">
                   {/* Step progress dots */}
@@ -503,7 +1152,7 @@ export default function CookModeView({
                             isActive
                               ? 'bg-terracotta text-white shadow-xs'
                               : isDone
-                                ? 'bg-olive/15 text-olive ring-1 ring-olive/30'
+                                ? 'bg-olive/15 text-olive-accent ring-1 ring-olive/30'
                                 : 'bg-paper text-muted hover:bg-sand hover:text-ink'
                           }`}
                         >
@@ -526,13 +1175,13 @@ export default function CookModeView({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold tracking-wider text-terracotta uppercase">
-                        Step {clampedStepIndex + 1} of {totalSteps}
+                      <span className="font-mono text-xs font-semibold tracking-wider text-terracotta-accent uppercase">
+                        {t.cook.stepOf(clampedStepIndex + 1, totalSteps)}
                       </span>
                       {isCurrentStepChecked && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-olive/15 px-2.5 py-0.5 text-xs font-semibold text-olive">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-olive/15 px-2.5 py-0.5 text-xs font-semibold text-olive-accent">
                           <Check className="h-3.5 w-3.5" />
-                          Done
+                          {t.cook.doneBadge}
                         </span>
                       )}
                     </div>
@@ -545,6 +1194,38 @@ export default function CookModeView({
                     >
                       {currentStepText}
                     </p>
+
+                    {currentStepDurations.length > 0 && (
+                      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border-warm/70 pt-3">
+                        <span className="text-[11px] font-medium text-muted">
+                          {t.cook.detectedTimersLabel}
+                        </span>
+                        {currentStepDurations.map((duration) => {
+                          const sourceKey = `step-${clampedStepIndex}-${duration.id}`;
+                          const staged = timers.some(
+                            (tm) => tm.sourceKey === sourceKey,
+                          );
+                          return (
+                            <button
+                              key={duration.id}
+                              type="button"
+                              onClick={() =>
+                                stageStepDuration(clampedStepIndex, duration)
+                              }
+                              title={t.cook.presetChipHint}
+                              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-semibold transition ${
+                                staged
+                                  ? 'border-terracotta bg-terracotta/12 text-terracotta-accent'
+                                  : 'border-border-warm bg-surface text-ink hover:border-terracotta/50 hover:bg-sand'
+                              }`}
+                            >
+                              <Timer className="h-3.5 w-3.5" />
+                              <span>{duration.rawText}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   {/* Step navigation buttons */}
@@ -559,7 +1240,7 @@ export default function CookModeView({
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-sand disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <ArrowLeft className="h-4 w-4" />
-                      <span>Previous</span>
+                      <span>{t.cook.previous}</span>
                     </button>
 
                     <button
@@ -571,8 +1252,8 @@ export default function CookModeView({
                       <Check className="h-4 w-4" />
                       <span>
                         {clampedStepIndex < totalSteps - 1
-                          ? 'Done & Next Step'
-                          : 'Mark Step Done'}
+                          ? t.cook.doneAndNext
+                          : t.cook.markStepDone}
                       </span>
                     </button>
 
@@ -587,7 +1268,7 @@ export default function CookModeView({
                       }
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-sand disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      <span>Next</span>
+                      <span>{t.cook.next}</span>
                       <ArrowRight className="h-4 w-4" />
                     </button>
                   </div>
@@ -596,16 +1277,20 @@ export default function CookModeView({
                 <ol className="mt-5 space-y-3">
                   {recipe.instructions.map((step, index) => {
                     const checked = checkedSteps.has(index);
+                    const durations = stepDurations[index] ?? [];
                     return (
-                      <li key={index}>
+                      <li
+                        key={index}
+                        className={`rounded-2xl border transition ${
+                          checked
+                            ? 'border-olive/30 bg-olive/5 opacity-75'
+                            : 'border-border-warm bg-paper/55'
+                        }`}
+                      >
                         <button
                           type="button"
                           onClick={() => toggleStep(index)}
-                          className={`flex w-full cursor-pointer items-start gap-4 rounded-2xl border p-4 text-left transition ${
-                            checked
-                              ? 'border-olive/30 bg-olive/5 opacity-75'
-                              : 'border-border-warm bg-paper/55 hover:bg-sand/40'
-                          }`}
+                          className="flex w-full cursor-pointer items-start gap-4 rounded-2xl p-4 text-left transition hover:bg-sand/40"
                         >
                           <span
                             className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold ${
@@ -628,6 +1313,35 @@ export default function CookModeView({
                             {step}
                           </p>
                         </button>
+
+                        {durations.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2 border-t border-border-warm/60 px-4 py-2.5 pl-16">
+                            {durations.map((duration) => {
+                              const sourceKey = `step-${index}-${duration.id}`;
+                              const staged = timers.some(
+                                (tm) => tm.sourceKey === sourceKey,
+                              );
+                              return (
+                                <button
+                                  key={duration.id}
+                                  type="button"
+                                  onClick={() =>
+                                    stageStepDuration(index, duration)
+                                  }
+                                  title={t.cook.presetChipHint}
+                                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-xs font-semibold transition ${
+                                    staged
+                                      ? 'border-terracotta bg-terracotta/12 text-terracotta-accent'
+                                      : 'border-border-warm bg-surface text-ink hover:border-terracotta/50 hover:bg-sand'
+                                  }`}
+                                >
+                                  <Timer className="h-3 w-3" />
+                                  <span>{duration.rawText}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </li>
                     );
                   })}
@@ -638,7 +1352,7 @@ export default function CookModeView({
             {recipe.notes && (
               <div className="rounded-2xl border border-border-warm bg-sand/70 p-5">
                 <h4 className="text-xs font-semibold tracking-wider text-muted uppercase">
-                  Kitchen Notes
+                  {t.cook.kitchenNotes}
                 </h4>
                 <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-ink sm:text-base">
                   {recipe.notes}
@@ -648,10 +1362,56 @@ export default function CookModeView({
           </section>
         </div>
       </main>
+
+      {/* Sticky Concurrent Timer Dock */}
+      {timers.length > 0 && (
+        <section
+          id="cook-timers-dock"
+          aria-label={t.cook.timersTitle}
+          className="sticky bottom-0 z-20 max-h-[45vh] overflow-y-auto border-t border-border-warm bg-surface/95 px-4 py-3 shadow-lg backdrop-blur-md sm:px-6"
+        >
+          <div className="mx-auto max-w-6xl space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlarmClock className="h-4 w-4 text-terracotta-accent" />
+                <h3 className="text-xs font-semibold tracking-wider text-ink uppercase">
+                  {t.cook.timersTitle}
+                </h3>
+                <span className="rounded-full bg-sand px-2 py-0.5 font-mono text-[11px] font-medium text-muted">
+                  {t.cook.activeTimersCount(timers.length)}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={addManualTimer}
+                title={t.cook.addTimerTitle}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-warm bg-paper px-2.5 py-1 text-xs font-semibold text-ink transition hover:bg-sand"
+              >
+                <Plus className="h-3.5 w-3.5 text-terracotta-accent" />
+                <span>{t.cook.addTimer}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-3">
+              {timers.map((timer) => (
+                <TimerCard
+                  key={timer.id}
+                  timer={timer}
+                  highlighted={timer.id === highlightedTimerId}
+                  onAdjustPreset={handleAdjustPreset}
+                  onSetPreset={handleSetPreset}
+                  onStart={handleStartTimer}
+                  onPause={handlePauseTimer}
+                  onResume={handleResumeTimer}
+                  onReset={handleResetTimer}
+                  onDismiss={handleDismissTimer}
+                />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
-}
-
-function checkedIngredientsLabel(checked: number, total: number): string {
-  return `${checked}/${total} ingredients`;
 }
