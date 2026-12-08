@@ -1,5 +1,3 @@
-import imageCompression from 'browser-image-compression';
-
 export const MAX_UPLOAD_BYTES = 512 * 1024;
 export const TARGET_PHOTO_MB = 0.15;
 
@@ -40,6 +38,9 @@ export async function compressRecipePhoto(
     throw new Error('Please choose an image file (JPEG, PNG, or WebP).');
   }
 
+  const { default: imageCompression } = await import(
+    'browser-image-compression'
+  );
   const originalBytes = inputFile.size;
 
   let compressed: File;

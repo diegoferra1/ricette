@@ -3,7 +3,9 @@ import {
   LogOut,
   Plus,
   Sparkles,
+  Upload,
   User as UserIcon,
+  WifiOff,
 } from 'lucide-react';
 import BrandLogo from './BrandLogo';
 
@@ -11,10 +13,14 @@ interface HeaderProps {
   modeLabel: string;
   isDemo: boolean;
   recipeCount: number;
+  isOnline: boolean;
+  usingOfflineCache: boolean;
+  readOnlyOffline: boolean;
   onGoHome: () => void;
   onOpenAiImport: () => void;
   onNewRecipe: () => void;
   onExportJson: () => void;
+  onRestoreJson: () => void;
   onSignOut: () => void;
 }
 
@@ -22,10 +28,14 @@ export default function Header({
   modeLabel,
   isDemo,
   recipeCount,
+  isOnline,
+  usingOfflineCache,
+  readOnlyOffline,
   onGoHome,
   onOpenAiImport,
   onNewRecipe,
   onExportJson,
+  onRestoreJson,
   onSignOut,
 }: HeaderProps) {
   const signOutLabel = isDemo ? 'Exit Demo' : 'Sign out';
@@ -63,14 +73,32 @@ export default function Header({
             <UserIcon className="h-3 w-3 shrink-0" />
             <span className="max-w-44 truncate">{modeLabel}</span>
           </span>
+
+          {(!isOnline || usingOfflineCache) && (
+            <span
+              id="offline-status-pill"
+              className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900"
+            >
+              <WifiOff className="h-3 w-3 shrink-0" />
+              <span>Offline</span>
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             id="header-import-ai-btn"
             type="button"
+            disabled={readOnlyOffline}
             onClick={onOpenAiImport}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-3 py-2 text-xs font-semibold text-ink transition hover:bg-sand sm:text-sm"
+            title={
+              readOnlyOffline ? 'Available when back online' : 'Import from AI'
+            }
+            className={`inline-flex items-center gap-1.5 rounded-xl border border-border-warm bg-paper px-3 py-2 text-xs font-semibold text-ink transition sm:text-sm ${
+              readOnlyOffline
+                ? 'cursor-not-allowed opacity-50'
+                : 'cursor-pointer hover:bg-sand'
+            }`}
           >
             <Sparkles className="h-4 w-4 text-terracotta" />
             <span>Import AI</span>
@@ -79,11 +107,40 @@ export default function Header({
           <button
             id="header-new-recipe-btn"
             type="button"
+            disabled={readOnlyOffline}
             onClick={onNewRecipe}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-terracotta px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-terracotta-dark sm:text-sm"
+            title={
+              readOnlyOffline ? 'Available when back online' : 'Create new recipe'
+            }
+            className={`inline-flex items-center gap-1.5 rounded-xl bg-terracotta px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition sm:text-sm ${
+              readOnlyOffline
+                ? 'cursor-not-allowed opacity-50'
+                : 'cursor-pointer hover:bg-terracotta-dark'
+            }`}
           >
             <Plus className="h-4 w-4" />
             <span>New Recipe</span>
+          </button>
+
+          <button
+            id="header-restore-json-btn"
+            type="button"
+            disabled={readOnlyOffline}
+            onClick={onRestoreJson}
+            title={
+              readOnlyOffline
+                ? 'Available when back online'
+                : 'Restore recipes & groups from backup JSON'
+            }
+            aria-label="Restore backup JSON"
+            className={`inline-flex items-center gap-1.5 rounded-xl border border-border-warm bg-surface px-3 py-2 text-xs font-medium text-ink transition sm:text-sm ${
+              readOnlyOffline
+                ? 'cursor-not-allowed opacity-50'
+                : 'cursor-pointer hover:bg-sand'
+            }`}
+          >
+            <Upload className="h-4 w-4 text-muted" />
+            <span className="hidden sm:inline">Restore</span>
           </button>
 
           <button

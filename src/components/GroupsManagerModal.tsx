@@ -4,6 +4,7 @@ import {
   Check,
   Edit3,
   FolderPlus,
+  Share2,
   Trash2,
   X,
 } from 'lucide-react';
@@ -17,7 +18,10 @@ interface GroupsManagerModalProps {
   isOpen: boolean;
   groups: Group[];
   groupCounts: Record<string, number>;
+  sharedGroupIds?: Set<string>;
+  readOnly?: boolean;
   onClose: () => void;
+  onShareGroup?: (group: Group) => void;
   onCreateGroup: (input: GroupInput) => Promise<Group>;
   onUpdateGroup: (groupId: string, input: GroupInput) => Promise<Group>;
   onDeleteGroup: (groupId: string) => Promise<void>;
@@ -27,7 +31,10 @@ export default function GroupsManagerModal({
   isOpen,
   groups,
   groupCounts,
+  sharedGroupIds,
+  readOnly = false,
   onClose,
+  onShareGroup,
   onCreateGroup,
   onUpdateGroup,
   onDeleteGroup,
@@ -179,6 +186,14 @@ export default function GroupsManagerModal({
             </div>
           )}
 
+          {/* Offline Read-Only Banner */}
+          {readOnly && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+              Offline mode — viewing cached groups. Creating, editing, sharing,
+              or deleting groups resumes when back online.
+            </div>
+          )}
+
           {/* Create New Group */}
           <form
             onSubmit={handleCreateSubmit}
@@ -191,18 +206,20 @@ export default function GroupsManagerModal({
               <input
                 id="new-group-name-input"
                 type="text"
+                disabled={readOnly || creating}
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Group name (e.g. Desserts)"
-                className="rounded-xl border border-border-warm bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/65 focus:border-terracotta focus:outline-none"
+                className="rounded-xl border border-border-warm bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/65 focus:border-terracotta focus:outline-none disabled:opacity-55"
               />
               <input
                 id="new-group-desc-input"
                 type="text"
+                disabled={readOnly || creating}
                 value={newDescription}
                 onChange={(e) => setNewDescription(e.target.value)}
                 placeholder="Short description (optional)"
-                className="rounded-xl border border-border-warm bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/65 focus:border-terracotta focus:outline-none"
+                className="rounded-xl border border-border-warm bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted/65 focus:border-terracotta focus:outline-none disabled:opacity-55"
               />
             </div>
 
@@ -213,9 +230,10 @@ export default function GroupsManagerModal({
                   <button
                     key={swatch}
                     type="button"
+                    disabled={readOnly || creating}
                     onClick={() => setNewColor(swatch)}
                     aria-label={`Select color ${swatch}`}
-                    className={`h-6 w-6 cursor-pointer rounded-full border-2 transition ${
+                    className={`h-6 w-6 cursor-pointer rounded-full border-2 transition disabled:cursor-not-allowed ${
                       newColor === swatch
                         ? 'scale-110 border-ink'
                         : 'border-transparent opacity-80 hover:opacity-100'
@@ -228,7 +246,7 @@ export default function GroupsManagerModal({
               <button
                 id="create-group-submit-btn"
                 type="submit"
-                disabled={creating || !newName.trim()}
+                disabled={readOnly || creating || !newName.trim()}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-terracotta px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-terracotta-dark disabled:cursor-not-allowed disabled:opacity-55"
               >
                 <FolderPlus className="h-3.5 w-3.5" />
@@ -252,6 +270,7 @@ export default function GroupsManagerModal({
                   const isEditing = editingId === group.id;
                   const isConfirmDelete = confirmDeleteId === group.id;
                   const count = groupCounts[group.id] ?? 0;
+                  const isShared = sharedGroupIds?.has(group.id) ?? false;
 
                   return (
                     <li key={group.id} className="p-3.5">
@@ -313,7 +332,7 @@ export default function GroupsManagerModal({
                       ) : (
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span
                                 className="h-3 w-3 shrink-0 rounded-full"
                                 style={{
@@ -326,6 +345,11 @@ export default function GroupsManagerModal({
                               <span className="rounded-full bg-sand px-2 py-0.5 text-[11px] font-medium text-muted">
                                 {count} {count === 1 ? 'recipe' : 'recipes'}
                               </span>
+                              {isShared && (
+                                <span className="rounded-full border border-olive/30 bg-olive/10 px-2 py-0.5 text-[10px] font-semibold text-olive">
+                                  Shared
+                                </span>
+                              )}
                             </div>
                             {group.description && (
                               <p className="mt-1 pl-5 text-xs text-muted">
@@ -357,22 +381,46 @@ export default function GroupsManagerModal({
                             </div>
                           ) : (
                             <div className="flex items-center gap-1">
+                              {onShareGroup && (
+                                <button
+                                  type="button"
+                                  disabled={readOnly}
+                                  onClick={() => onShareGroup(group)}
+                                  aria-label={`Share ${group.name}`}
+                                  title={
+                                    readOnly
+                                      ? 'Sharing is available when online'
+                                      : `Share collection ${group.name}`
+                                  }
+                                  className={`rounded-lg p-1.5 transition ${
+                                    readOnly
+                                      ? 'cursor-not-allowed text-muted/45'
+                                      : isShared
+                                        ? 'cursor-pointer text-olive hover:bg-olive/10'
+                                        : 'cursor-pointer text-muted hover:bg-sand hover:text-ink'
+                                  }`}
+                                >
+                                  <Share2 className="h-4 w-4" />
+                                </button>
+                              )}
                               <button
                                 type="button"
+                                disabled={readOnly}
                                 onClick={() => startEdit(group)}
                                 aria-label={`Edit ${group.name}`}
-                                className="cursor-pointer rounded-lg p-1.5 text-muted hover:bg-sand hover:text-ink"
+                                className="rounded-lg p-1.5 text-muted hover:bg-sand hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
                               >
                                 <Edit3 className="h-4 w-4" />
                               </button>
                               <button
                                 type="button"
+                                disabled={readOnly}
                                 onClick={() => {
                                   setEditingId(null);
                                   setConfirmDeleteId(group.id);
                                 }}
                                 aria-label={`Delete ${group.name}`}
-                                className="cursor-pointer rounded-lg p-1.5 text-muted hover:bg-red-50 hover:text-red-700"
+                                className="rounded-lg p-1.5 text-muted hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-45"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>

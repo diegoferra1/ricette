@@ -129,3 +129,56 @@ export interface FilteredRecipeMatch {
   recipe: RecipeWithRelations;
   matchedIngredients: string[];
 }
+
+export type ShareResourceType = 'recipe' | 'group';
+
+export interface ShareLink {
+  id: string;
+  token: string;
+  resource_type: ShareResourceType;
+  recipe_id: string | null;
+  group_id: string | null;
+  allow_copy: boolean;
+  created_at: string;
+  expires_at: string | null;
+}
+
+export interface SharedGroupSummary {
+  id: string;
+  name: string;
+  description: string | null;
+  color: string | null;
+}
+
+export interface SharedRecipe {
+  id: string;
+  title: string;
+  description: string | null;
+  servings: number | null;
+  prep_time_minutes: number | null;
+  cook_time_minutes: number | null;
+  instructions: string[];
+  notes: string | null;
+  external_links: ExternalLink[];
+  photo_path: string | null;
+  source_language: string | null;
+  created_at: string;
+  updated_at: string;
+  ingredients: RecipeIngredient[];
+  groups: SharedGroupSummary[];
+}
+
+export type SharedResourcePayload =
+  | {
+      resource_type: 'recipe';
+      allow_copy: boolean;
+      created_at: string;
+      recipe: SharedRecipe;
+    }
+  | {
+      resource_type: 'group';
+      allow_copy: boolean;
+      created_at: string;
+      group: SharedGroupSummary;
+      recipes: SharedRecipe[];
+    };

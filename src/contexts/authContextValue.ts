@@ -3,9 +3,15 @@ import type { User } from '@supabase/supabase-js';
 
 export type AuthMode = 'loading' | 'unauthenticated' | 'supabase' | 'demo';
 
+export interface OfflineSessionUser {
+  id: string;
+  email: string | null;
+}
+
 export interface AuthContextValue {
   mode: AuthMode;
   user: User | null;
+  offlineSession: OfflineSessionUser | null;
   isSupabaseConfigured: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (

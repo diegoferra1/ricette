@@ -479,3 +479,329 @@ create policy "recipe_photos_delete_own"
     bucket_id = 'recipe-photos'
     and (storage.foldername(name))[1] = (select auth.uid())::text
   );
+
+-- -----------------------------------------------------------------------------
+-- 9. Read-Only Sharing with Friends (`share_links`, RPC & Storage Policy)
+-- -----------------------------------------------------------------------------
+create table if not exists public.share_links (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  token text not null unique default replace(gen_random_uuid()::text, '-', ''),
+  resource_type text not null check (resource_type in ('recipe', 'group')),
+  recipe_id uuid references public.recipes(id) on delete cascade,
+  group_id uuid references public.groups(id) on delete cascade,
+  allow_copy boolean not null default true,
+  created_at timestamptz not null default timezone('utc', now()),
+  expires_at timestamptz,
+  constraint share_links_target_check check (
+    (resource_type = 'recipe' and recipe_id is not null and group_id is null)
+    or (resource_type = 'group' and group_id is not null and recipe_id is null)
+  )
+);
+
+comment on table public.share_links is 'Owner-managed tokenized share links for read-only recipe or collection sharing with friends.';
+
+create unique index if not exists uidx_share_links_recipe
+  on public.share_links (recipe_id)
+  where recipe_id is not null;
+
+create unique index if not exists uidx_share_links_group
+  on public.share_links (group_id)
+  where group_id is not null;
+
+create index if not exists idx_share_links_token
+  on public.share_links (token);
+
+create index if not exists idx_share_links_user_id
+  on public.share_links (user_id);
+
+alter table public.share_links enable row level security;
+
+drop policy if exists "share_links_select_own" on public.share_links;
+create policy "share_links_select_own"
+  on public.share_links
+  for select
+  to authenticated
+  using (user_id = (select auth.uid()));
+
+drop policy if exists "share_links_insert_own" on public.share_links;
+create policy "share_links_insert_own"
+  on public.share_links
+  for insert
+  to authenticated
+  with check (
+    user_id = (select auth.uid())
+    and (
+      (
+        resource_type = 'recipe'
+        and exists (
+          select 1
+          from public.recipes r
+          where r.id = share_links.recipe_id
+            and r.user_id = (select auth.uid())
+        )
+      )
+      or (
+        resource_type = 'group'
+        and exists (
+          select 1
+          from public.groups g
+          where g.id = share_links.group_id
+            and g.user_id = (select auth.uid())
+        )
+      )
+    )
+  );
+
+drop policy if exists "share_links_update_own" on public.share_links;
+create policy "share_links_update_own"
+  on public.share_links
+  for update
+  to authenticated
+  using (user_id = (select auth.uid()))
+  with check (
+    user_id = (select auth.uid())
+    and (
+      (
+        resource_type = 'recipe'
+        and exists (
+          select 1
+          from public.recipes r
+          where r.id = share_links.recipe_id
+            and r.user_id = (select auth.uid())
+        )
+      )
+      or (
+        resource_type = 'group'
+        and exists (
+          select 1
+          from public.groups g
+          where g.id = share_links.group_id
+            and g.user_id = (select auth.uid())
+        )
+      )
+    )
+  );
+
+drop policy if exists "share_links_delete_own" on public.share_links;
+create policy "share_links_delete_own"
+  on public.share_links
+  for delete
+  to authenticated
+  using (user_id = (select auth.uid()));
+
+create or replace function public.get_shared_resource(share_token text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_link public.share_links%rowtype;
+  v_recipe jsonb;
+  v_group jsonb;
+  v_recipes jsonb;
+begin
+  select *
+  into v_link
+  from public.share_links sl
+  where sl.token = btrim(coalesce(share_token, ''))
+    and (sl.expires_at is null or sl.expires_at > timezone('utc', now()))
+  limit 1;
+
+  if not found then
+    return null;
+  end if;
+
+  if v_link.resource_type = 'recipe' then
+    select jsonb_build_object(
+      'id', r.id,
+      'title', r.title,
+      'description', r.description,
+      'servings', r.servings,
+      'prep_time_minutes', r.prep_time_minutes,
+      'cook_time_minutes', r.cook_time_minutes,
+      'instructions', r.instructions,
+      'notes', r.notes,
+      'external_links', r.external_links,
+      'photo_path', r.photo_path,
+      'source_language', r.source_language,
+      'created_at', r.created_at,
+      'updated_at', r.updated_at,
+      'ingredients', coalesce(
+        (
+          select jsonb_agg(
+            jsonb_build_object(
+              'id', ri.id,
+              'recipe_id', ri.recipe_id,
+              'base_name', ri.base_name,
+              'detail', ri.detail,
+              'quantity', ri.quantity,
+              'unit', ri.unit,
+              'category', ri.category,
+              'sort_order', ri.sort_order,
+              'created_at', ri.created_at
+            )
+            order by ri.sort_order asc
+          )
+          from public.recipe_ingredients ri
+          where ri.recipe_id = r.id
+        ),
+        '[]'::jsonb
+      ),
+      'groups', coalesce(
+        (
+          select jsonb_agg(
+            jsonb_build_object(
+              'id', g.id,
+              'name', g.name,
+              'description', g.description,
+              'color', g.color
+            )
+            order by g.name asc
+          )
+          from public.recipe_groups rg
+          join public.groups g on g.id = rg.group_id
+          where rg.recipe_id = r.id
+        ),
+        '[]'::jsonb
+      )
+    )
+    into v_recipe
+    from public.recipes r
+    where r.id = v_link.recipe_id;
+
+    if v_recipe is null then
+      return null;
+    end if;
+
+    return jsonb_build_object(
+      'resource_type', 'recipe',
+      'allow_copy', v_link.allow_copy,
+      'created_at', v_link.created_at,
+      'recipe', v_recipe
+    );
+  elsif v_link.resource_type = 'group' then
+    select jsonb_build_object(
+      'id', g.id,
+      'name', g.name,
+      'description', g.description,
+      'color', g.color
+    )
+    into v_group
+    from public.groups g
+    where g.id = v_link.group_id;
+
+    if v_group is null then
+      return null;
+    end if;
+
+    select coalesce(
+      jsonb_agg(
+        jsonb_build_object(
+          'id', r.id,
+          'title', r.title,
+          'description', r.description,
+          'servings', r.servings,
+          'prep_time_minutes', r.prep_time_minutes,
+          'cook_time_minutes', r.cook_time_minutes,
+          'instructions', r.instructions,
+          'notes', r.notes,
+          'external_links', r.external_links,
+          'photo_path', r.photo_path,
+          'source_language', r.source_language,
+          'created_at', r.created_at,
+          'updated_at', r.updated_at,
+          'ingredients', coalesce(
+            (
+              select jsonb_agg(
+                jsonb_build_object(
+                  'id', ri.id,
+                  'recipe_id', ri.recipe_id,
+                  'base_name', ri.base_name,
+                  'detail', ri.detail,
+                  'quantity', ri.quantity,
+                  'unit', ri.unit,
+                  'category', ri.category,
+                  'sort_order', ri.sort_order,
+                  'created_at', ri.created_at
+                )
+                order by ri.sort_order asc
+              )
+              from public.recipe_ingredients ri
+              where ri.recipe_id = r.id
+            ),
+            '[]'::jsonb
+          ),
+          'groups', jsonb_build_array(v_group)
+        )
+        order by r.updated_at desc
+      ),
+      '[]'::jsonb
+    )
+    into v_recipes
+    from public.recipe_groups rg
+    join public.recipes r on r.id = rg.recipe_id
+    where rg.group_id = v_link.group_id;
+
+    return jsonb_build_object(
+      'resource_type', 'group',
+      'allow_copy', v_link.allow_copy,
+      'created_at', v_link.created_at,
+      'group', v_group,
+      'recipes', v_recipes
+    );
+  end if;
+
+  return null;
+end;
+$$;
+
+revoke all on function public.get_shared_resource(text) from public;
+grant execute on function public.get_shared_resource(text) to anon, authenticated;
+
+create or replace function public.is_recipe_photo_shared(object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.recipes r
+    where r.photo_path = object_name
+      and (
+        exists (
+          select 1
+          from public.share_links sl
+          where sl.resource_type = 'recipe'
+            and sl.recipe_id = r.id
+            and (sl.expires_at is null or sl.expires_at > timezone('utc', now()))
+        )
+        or exists (
+          select 1
+          from public.recipe_groups rg
+          join public.share_links sl
+            on sl.resource_type = 'group'
+           and sl.group_id = rg.group_id
+          where rg.recipe_id = r.id
+            and (sl.expires_at is null or sl.expires_at > timezone('utc', now()))
+        )
+      )
+  );
+$$;
+
+revoke all on function public.is_recipe_photo_shared(text) from public;
+grant execute on function public.is_recipe_photo_shared(text) to anon, authenticated;
+
+drop policy if exists "recipe_photos_select_shared" on storage.objects;
+create policy "recipe_photos_select_shared"
+  on storage.objects
+  for select
+  to anon, authenticated
+  using (
+    bucket_id = 'recipe-photos'
+    and public.is_recipe_photo_shared(name)
+  );
