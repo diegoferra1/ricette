@@ -1,6 +1,28 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-const rawUrl = import.meta.env.VITE_SUPABASE_URL?.trim() ?? '';
+function normalizeSupabaseUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return '';
+  }
+  try {
+    const parsed = new URL(trimmed);
+    const normalizedPath = parsed.pathname.replace(/\/+$/, '');
+    if (
+      normalizedPath === '/rest/v1' ||
+      normalizedPath.startsWith('/rest/v1/') ||
+      normalizedPath === '/auth/v1' ||
+      normalizedPath.startsWith('/auth/v1/')
+    ) {
+      return parsed.origin;
+    }
+    return trimmed;
+  } catch {
+    return trimmed;
+  }
+}
+
+const supabaseUrl = normalizeSupabaseUrl(import.meta.env.VITE_SUPABASE_URL ?? '');
 const rawAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() ?? '';
 
 function isValidHttpUrl(value: string): boolean {
@@ -16,12 +38,12 @@ function isValidHttpUrl(value: string): boolean {
 }
 
 export const isSupabaseConfigured: boolean =
-  isValidHttpUrl(rawUrl) &&
+  isValidHttpUrl(supabaseUrl) &&
   rawAnonKey.length > 0 &&
   rawAnonKey !== 'your-supabase-anon-key';
 
 export const supabase: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(rawUrl, rawAnonKey, {
+  ? createClient(supabaseUrl, rawAnonKey, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,

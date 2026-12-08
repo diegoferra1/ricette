@@ -101,9 +101,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) {
       throw new Error('Supabase is not configured.');
     }
+    const emailRedirectTo =
+      typeof window !== 'undefined'
+        ? new URL(import.meta.env.BASE_URL, window.location.origin).href
+        : undefined;
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
+      ...(emailRedirectTo ? { options: { emailRedirectTo } } : {}),
     });
     if (error) {
       throw new Error(error.message);
