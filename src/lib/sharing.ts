@@ -71,12 +71,7 @@ interface DemoDbRaw {
 }
 
 function getRuntimeBaseUrl(): string {
-  try {
-    const meta = import.meta as unknown as { env?: { BASE_URL?: string } };
-    return meta.env?.BASE_URL ?? '/';
-  } catch {
-    return '/';
-  }
+  return import.meta.env.BASE_URL || '/';
 }
 
 function normalizeShareBasePath(rawBase: string): string {
