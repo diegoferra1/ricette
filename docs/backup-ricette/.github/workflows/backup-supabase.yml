@@ -1,0 +1,77 @@
+name: Backup Supabase Database & Photos
+
+on:
+  schedule:
+    # Daily at 03:00 UTC (also keeps Supabase Free Tier active so it never auto-pauses)
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      force_redownload_photos:
+        description: 'Re-download all recipe photos instead of reusing verified cached files'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: supabase-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Enforce private repository guard
+        env:
+          EVENT_REPO_PRIVATE: ${{ github.event.repository.private }}
+          REPO_FULL_NAME: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_REPO_PRIVATE}" != "true" ]; then
+            echo "::error::Refusing to run backup: repository is not private."
+            exit 1
+          fi
+          API_PRIVATE="$(gh api "repos/${REPO_FULL_NAME}" --jq '.private')"
+          if [ "${API_PRIVATE}" != "true" ]; then
+            echo "::error::Refusing to run backup: live GitHub API reports repository is not private."
+            exit 1
+          fi
+          echo "Verified repository visibility is private."
+
+      - name: Checkout backup repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Export Supabase database and private photos
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_DIR: backup
+          REQUIRE_PRIVATE_REPO: 'true'
+          REPO_IS_PRIVATE: ${{ github.event.repository.private }}
+          FORCE_REDOWNLOAD_PHOTOS: ${{ inputs.force_redownload_photos || 'false' }}
+        run: node scripts/supabaseBackup.mjs
+
+      - name: Commit and push backup snapshot if changed
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- backup/
+          if git diff --cached --quiet; then
+            echo "No database or photo changes since the previous backup."
+            exit 0
+          fi
+          BACKUP_DATE="$(date -u +%Y-%m-%d)"
+          git commit --quiet -m "chore(backup): update Supabase backup (${BACKUP_DATE} UTC)"
+          git push --quiet origin HEAD

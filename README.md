@@ -60,8 +60,12 @@ Personal & friends **Recipe Manager PWA** backed by Supabase (PostgreSQL, Auth, 
 ├── .env.example                    # Safe template for VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY
 ├── .github/workflows/deploy.yml    # Automated GitHub Pages build & deploy workflow
 ├── .gitignore                      # Excludes .env*, build outputs, node_modules
+├── docs/
+│   └── backup-ricette/             # Private backup repo workflow & restore guide
 ├── index.html                      # App shell, fonts, PWA icons & no-FOUC theme/locale init
 ├── public/                         # PWA icons (icon.svg, pwa-192x192.png, pwa-512x512.png, apple-touch-icon.png)
+├── scripts/
+│   └── supabaseBackup.mjs          # Zero-dependency Supabase DB, v1 JSON & private photo backup script
 ├── supabase/
 │   └── schema.sql                  # Idempotent PostgreSQL schema (incl. is_favorite), indexes, RLS, RPCs & Storage
 ├── src/
@@ -192,8 +196,29 @@ The app compiles to a pure static bundle in `dist/`, compatible with any static 
 
 ---
 
+## Automated Private Database & Photo Backups
+
+Because this application repository (`diegoferra1/ricette`) is **public**, automated database and photo backups are designed to execute strictly inside your **private** backup repository ([`diegoferra1/backup-ricette`](https://github.com/diegoferra1/backup-ricette)) so that `SUPABASE_SECRET_KEY`, backup logs, recipe data, share tokens, and private photos never touch public infrastructure.
+
+- **What gets backed up (`backup/` inside `backup-ricette`):**
+  - Full canonical JSON exports of `groups`, `recipes`, `recipe_ingredients`, `recipe_groups`, and `share_links` (`backup/tables/*.json`)
+  - Per-user 1-click app-restorable v1 backups (`backup/users/<user_id>/ricette-backup.json`, directly importable via **Header -> Restore**)
+  - Mirror of the private `recipe-photos` Storage bucket (`backup/photos/<user_id>/...`) with SHA-256 incremental sync (`photos-index.json`) so unchanged runs incur zero photo egress and zero noisy Git commits
+- **Privacy & safety hardening:**
+  - **Triple private-repo guard:** The workflow verifies both `github.event.repository.private` and live `gh api` visibility before checkout, and `scripts/supabaseBackup.mjs` fails closed unless `REPO_IS_PRIVATE=true`.
+  - **Key hygiene & no-log-leak policy:** Supports modern `sb_secret_...` keys (sent strictly in `apikey`, never `Authorization: Bearer`) and legacy `service_role` JWTs; redirects are disallowed (`redirect: 'error'`); no recipe text, user UUIDs, tokens, or error bodies are printed in Actions logs; no Actions artifacts or caches are uploaded.
+  - **Daily schedule (`03:00 UTC`):** Runs daily via GitHub's single-repo `GITHUB_TOKEN`, preventing Supabase Free Tier 7-day inactivity auto-pauses.
+
+### Setup in Private `diegoferra1/backup-ricette`
+
+1. Ensure `diegoferra1/backup-ricette` is set to **Private** on GitHub.
+2. Copy [`scripts/supabaseBackup.mjs`](scripts/supabaseBackup.mjs) to `scripts/supabaseBackup.mjs` and [`docs/backup-ricette/.github/workflows/backup-supabase.yml`](docs/backup-ricette/.github/workflows/backup-supabase.yml) to `.github/workflows/backup-supabase.yml` (and optionally [`docs/backup-ricette/README.md`](docs/backup-ricette/README.md) to `README.md`) inside `diegoferra1/backup-ricette`.
+3. In `diegoferra1/backup-ricette` **Settings -> Secrets and variables -> Actions -> Secrets**, add `SUPABASE_URL` and `SUPABASE_SECRET_KEY`, then run **Actions -> Backup Supabase Database & Photos -> Run workflow**. See [`docs/backup-ricette/README.md`](docs/backup-ricette/README.md) for restore instructions.
+
+---
+
 ## Security & Public-Repo Hygiene
 
 - **Never commit `.env` or `.env.local`** — both are excluded in `.gitignore`.
-- **Never put `SUPABASE_SERVICE_ROLE_KEY` in frontend code or `VITE_*` variables.** Only `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are safe to expose in browser bundles.
+- **Never put `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` in frontend code, public repos, or `VITE_*` variables.** Only `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (`sb_publishable_...`) are safe to expose in browser bundles.
 - All database access and photo storage paths (`<user_id>/<filename>`) are enforced server-side by PostgreSQL **Row Level Security**.
