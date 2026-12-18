@@ -342,9 +342,19 @@ export default function App() {
   const isDemo = mode === 'demo';
   const effectiveUserId = user?.id ?? offlineSession?.id ?? null;
   const effectiveEmail = user?.email ?? offlineSession?.email ?? null;
+  const userMetadata = user?.user_metadata as
+    | Record<string, unknown>
+    | undefined;
+  const rawDisplayName =
+    typeof userMetadata?.full_name === 'string'
+      ? userMetadata.full_name
+      : typeof userMetadata?.name === 'string'
+        ? userMetadata.name
+        : (offlineSession?.displayName ?? null);
+  const effectiveDisplayName = rawDisplayName?.trim() || null;
   const modeLabel = isDemo
     ? t.app.localDemo
-    : (effectiveEmail ?? t.app.signedIn);
+    : (effectiveEmail ?? effectiveDisplayName ?? t.app.signedIn);
 
   return (
     <AuthenticatedWorkspace

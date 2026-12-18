@@ -1,11 +1,31 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { User } from '@supabase/supabase-js';
+import {
+  buildAuthRedirectUrl,
+  checkSupabaseOAuthProviderEnabled,
+  classifyOAuthError,
+  OAuthSignInError,
+  parseAuthCallbackError,
+  stripAuthCallbackErrorFromUrl,
+  type OAuthErrorReason,
+  type OAuthProvider,
+} from '../lib/oauth';
 import {
   clearOfflineCacheForUser,
   hasOfflineSnapshot,
 } from '../lib/offlineCache';
 import { clearSignedPhotoUrlCache } from '../lib/photoStorage';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  isSupabaseConfigured,
+  supabase,
+  supabasePublicConfig,
+} from '../lib/supabase';
 import {
   AuthContext,
   type AuthMode,
@@ -14,6 +34,29 @@ import {
 
 const DEMO_SESSION_KEY = 'ricette_demo_session';
 const LAST_USER_STORAGE_KEY = 'ricette_last_user_v1';
+
+const INITIAL_OAUTH_CALLBACK_ERROR: OAuthErrorReason | null = (() => {
+  if (typeof window === 'undefined') return null;
+  const parsed = parseAuthCallbackError(
+    window.location.search,
+    window.location.hash,
+  );
+  return parsed ? classifyOAuthError(parsed) : null;
+})();
+
+function extractUserDisplayName(user: User): string | null {
+  const metadata = user.user_metadata as Record<string, unknown> | undefined;
+  if (!metadata) return null;
+  const raw =
+    typeof metadata.full_name === 'string'
+      ? metadata.full_name
+      : typeof metadata.name === 'string'
+        ? metadata.name
+        : null;
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
 
 function readDemoSessionFlag(): boolean {
   try {
@@ -53,7 +96,12 @@ function readLastUser(): OfflineSessionUser | null {
       typeof (parsed as { email?: unknown }).email === 'string'
         ? (parsed as { email: string }).email
         : null;
-    return { id, email };
+    const rawDisplayName = (parsed as { displayName?: unknown }).displayName;
+    const displayName =
+      typeof rawDisplayName === 'string' && rawDisplayName.trim().length > 0
+        ? rawDisplayName.trim()
+        : null;
+    return { id, email, displayName };
   } catch {
     return null;
   }
@@ -82,6 +130,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [demoActive, setDemoActive] = useState<boolean>(() =>
     readDemoSessionFlag(),
   );
+  const [oauthCallbackError, setOAuthCallbackError] =
+    useState<OAuthErrorReason | null>(() => INITIAL_OAUTH_CALLBACK_ERROR);
   const [loading, setLoading] = useState<boolean>(() =>
     Boolean(supabase) && !readDemoSessionFlag(),
   );
@@ -90,6 +140,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     activeUserIdRef.current = user?.id ?? offlineSession?.id ?? null;
   }, [user, offlineSession]);
+
+  const clearOAuthCallbackError = useCallback(() => {
+    setOAuthCallbackError(null);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const cleanedUrl = stripAuthCallbackErrorFromUrl(window.location.href);
+    if (cleanedUrl !== null) {
+      try {
+        window.history.replaceState(window.history.state, '', cleanedUrl);
+      } catch {
+        // Ignore history restrictions
+      }
+    }
+  }, []);
 
   useEffect(() => {
     if (!supabase) {
@@ -134,7 +200,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           writeLastUser({
             id: sessionUser.id,
             email: sessionUser.email ?? null,
+            displayName: extractUserDisplayName(sessionUser),
           });
+          setOAuthCallbackError(null);
           setOfflineSession(null);
           setUser(sessionUser);
           setLoading(false);
@@ -155,7 +223,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         writeLastUser({
           id: sessionUser.id,
           email: sessionUser.email ?? null,
+          displayName: extractUserDisplayName(sessionUser),
         });
+        setOAuthCallbackError(null);
         setOfflineSession(null);
         setUser(sessionUser);
         setLoading(false);
@@ -209,7 +279,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           writeLastUser({
             id: sessionUser.id,
             email: sessionUser.email ?? null,
+            displayName: extractUserDisplayName(sessionUser),
           });
+          setOAuthCallbackError(null);
           setOfflineSession(null);
           setUser(sessionUser);
         } else {
@@ -252,11 +324,63 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       writeLastUser({
         id: data.user.id,
         email: data.user.email ?? null,
+        displayName: extractUserDisplayName(data.user),
       });
     }
+    setOAuthCallbackError(null);
     setOfflineSession(null);
     writeDemoSessionFlag(false);
     setDemoActive(false);
+  }
+
+  async function signInWithOAuth(provider: OAuthProvider): Promise<void> {
+    if (!supabase) {
+      throw new OAuthSignInError({
+        kind: 'generic',
+        message: 'Supabase is not configured.',
+      });
+    }
+    if (isBrowserOffline()) {
+      throw new OAuthSignInError({ kind: 'offline' });
+    }
+
+    setOAuthCallbackError(null);
+
+    if (supabasePublicConfig) {
+      const enabled = await checkSupabaseOAuthProviderEnabled(
+        supabasePublicConfig.url,
+        supabasePublicConfig.anonKey,
+        provider,
+      );
+      if (enabled === false) {
+        throw new OAuthSignInError({ kind: 'provider_disabled' });
+      }
+    }
+
+    const redirectTo =
+      typeof window !== 'undefined'
+        ? buildAuthRedirectUrl(window.location.origin, import.meta.env.BASE_URL)
+        : undefined;
+
+    writeDemoSessionFlag(false);
+    setDemoActive(false);
+
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: {
+        ...(redirectTo ? { redirectTo } : {}),
+        ...(provider === 'google'
+          ? { queryParams: { prompt: 'select_account' } }
+          : {}),
+      },
+    });
+
+    if (error) {
+      throw new OAuthSignInError(classifyOAuthError(error.message));
+    }
+    if (!data?.url) {
+      throw new OAuthSignInError({ kind: 'generic', message: null });
+    }
   }
 
   async function signUp(
@@ -268,7 +392,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const emailRedirectTo =
       typeof window !== 'undefined'
-        ? new URL(import.meta.env.BASE_URL, window.location.origin).href
+        ? buildAuthRedirectUrl(window.location.origin, import.meta.env.BASE_URL)
         : undefined;
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
@@ -282,8 +406,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       writeLastUser({
         id: data.session.user.id,
         email: data.session.user.email ?? null,
+        displayName: extractUserDisplayName(data.session.user),
       });
     }
+    setOAuthCallbackError(null);
     setOfflineSession(null);
     writeDemoSessionFlag(false);
     setDemoActive(false);
@@ -298,6 +424,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearSignedPhotoUrlCache();
     writeDemoSessionFlag(false);
     writeLastUser(null);
+    setOAuthCallbackError(null);
     setDemoActive(false);
     setOfflineSession(null);
     setUser(null);
@@ -330,7 +457,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         offlineSession,
         isSupabaseConfigured,
+        oauthCallbackError,
+        clearOAuthCallbackError,
         signIn,
+        signInWithOAuth,
         signUp,
         signOut,
         enterDemoMode,

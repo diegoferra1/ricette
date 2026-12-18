@@ -42,6 +42,9 @@ export const isSupabaseConfigured: boolean =
   rawAnonKey.length > 0 &&
   rawAnonKey !== 'your-supabase-anon-key';
 
+export const supabasePublicConfig: { url: string; anonKey: string } | null =
+  isSupabaseConfigured ? { url: supabaseUrl, anonKey: rawAnonKey } : null;
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl, rawAnonKey, {
       auth: {

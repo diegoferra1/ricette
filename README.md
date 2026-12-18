@@ -5,7 +5,7 @@ Personal & friends **Recipe Manager PWA** backed by Supabase (PostgreSQL, Auth, 
 ## Features Implemented (Phase 1 – Phase 4)
 
 - **Multi-Device Cloud Sync & Auth (`AuthContext`, `AuthView`):**
-  - Email/password sign-in and account registration via Supabase Auth (with explicit subpath `emailRedirectTo` support and defensive URL normalization).
+  - **Continue with Google** (OAuth) and **Email/Password** sign-in and registration via Supabase Auth (with explicit subpath `redirectTo` / `emailRedirectTo` support, OAuth callback error handling, and defensive URL normalization).
   - Strict Row Level Security (RLS) on all tables (`recipes`, `recipe_ingredients`, `groups`, `recipe_groups`, `share_links`) and private Storage (`recipe-photos`).
   - Built-in **Local Demo Mode** (`localStorage`-backed with bilingual sample recipes) so you can test every feature immediately even before configuring `.env.local`.
 - **Recipe & Many-to-Many Group CRUD (`supabaseStore.ts`, `RecipeForm`, `GroupsManagerModal`):**
@@ -71,7 +71,7 @@ Personal & friends **Recipe Manager PWA** backed by Supabase (PostgreSQL, Auth, 
 ├── src/
 │   ├── components/
 │   │   ├── AiImportModal.tsx       # Single & Bulk Copy AI Prompt + tolerant JSON import
-│   │   ├── AuthView.tsx            # Supabase Email/Password sign-in, Local Demo Mode & theme/lang controls
+│   │   ├── AuthView.tsx            # Supabase Google OAuth & Email/Password sign-in, Local Demo Mode & theme/lang controls
 │   │   ├── BackupRestoreModal.tsx  # Restore groups & recipes from backup JSON
 │   │   ├── BrandLogo.tsx           # Inline terracotta recipe book SVG mark
 │   │   ├── BulkImportReview.tsx    # Multi-import review queue, bulk group assignment & per-item editing
@@ -86,7 +86,7 @@ Personal & friends **Recipe Manager PWA** backed by Supabase (PostgreSQL, Auth, 
 │   │   ├── ShareModal.tsx          # Create, copy, preview, reset, and revoke friend share links
 │   │   └── SharedView.tsx          # Public read-only shared recipe & collection viewer
 │   ├── contexts/
-│   │   ├── AuthContext.tsx         # Supabase Auth session, offline fallback cache session & demo mode provider
+│   │   ├── AuthContext.tsx         # Supabase Auth session (Google OAuth & email), offline fallback cache & demo provider
 │   │   ├── authContextValue.ts
 │   │   ├── I18nContext.tsx         # IT/EN locale persistence & dictionary provider
 │   │   ├── i18nContextValue.ts
@@ -109,6 +109,7 @@ Personal & friends **Recipe Manager PWA** backed by Supabase (PostgreSQL, Auth, 
 │   │   ├── i18n.ts                 # Strongly typed IT/EN dictionary & locale detection
 │   │   ├── imageCompression.ts     # Lazy-loaded client-side WebP/1080px/~150KB compression
 │   │   ├── localDemoStore.ts       # localStorage demo store with bilingual samples & favorites
+│   │   ├── oauth.ts                # Google OAuth redirect, callback error parsing & provider check
 │   │   ├── offlineCache.ts         # IndexedDB library snapshot & photo blob cache
 │   │   ├── photoStorage.ts         # Private Storage upload, cleanup & cached signed URLs
 │   │   ├── recipeFilters.ts        # Title, favorites, group, and multi-ingredient filtering
@@ -145,7 +146,14 @@ Personal & friends **Recipe Manager PWA** backed by Supabase (PostgreSQL, Auth, 
      - Private `recipe-photos` Storage bucket (512 KB cap; `image/webp`, `image/jpeg`, `image/png`) with owner + active-share RLS policies
 3. **Configure Authentication:**
    - Go to **Authentication -> Providers** and ensure **Email** is enabled.
-   - Under **Authentication -> URL Configuration**, set **Site URL** to `https://diegoferra1.github.io/ricette/` (in production) and add your local (`http://localhost:5173`) and production URLs (`https://diegoferra1.github.io/ricette/`, `https://diegoferra1.github.io/ricette/**`) to **Redirect URLs**.
+   - Under **Authentication -> URL Configuration**, set **Site URL** to `https://diegoferra1.github.io/ricette/` (in production) and add your local (`http://localhost:5173`, `http://localhost:5173/**`) and production URLs (`https://diegoferra1.github.io/ricette/`, `https://diegoferra1.github.io/ricette/**`) to **Redirect URLs**.
+   - **Enable Sign in with Google (Free):**
+     1. In [Google Cloud Console](https://console.cloud.google.com/), create or select a project and open **Google Auth Platform** (or **APIs & Services -> OAuth consent screen**). Set Audience to **External**, configure your app name/branding, and verify scopes include `openid`, `.../auth/userinfo.email`, and `.../auth/userinfo.profile`.
+     2. Under **Clients** (**Credentials -> Create Credentials -> OAuth client ID**), select **Web application**:
+        - **Authorized JavaScript origins:** `https://diegoferra1.github.io` and `http://localhost:5173`
+        - **Authorized redirect URIs:** `https://<your-project-ref>.supabase.co/auth/v1/callback`
+     3. Copy the Google **Client ID** and **Client Secret**, open **Supabase Dashboard -> Authentication -> Providers -> Google**, enable it, paste both values, and save. *(Never put the Google Client Secret in this repository or any `VITE_*` variable — it belongs strictly in Supabase Auth settings.)*
+     4. **Automatic account linking:** If you already signed up with Email/Password, signing in with Google using the same verified email automatically accesses the same recipe book.
 4. **Copy your public API credentials:**
    - Go to **Project Settings -> API** (or **Data API** / **API Keys**).
    - Copy the **Project URL** (`VITE_SUPABASE_URL`) and the public **`anon` / publishable key** (`VITE_SUPABASE_ANON_KEY`).

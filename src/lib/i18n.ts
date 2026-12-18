@@ -132,6 +132,13 @@ export interface TranslationDictionary {
     pleaseWait: string;
     signInCta: string;
     createAccountCta: string;
+    continueWithGoogle: string;
+    redirectingGoogle: string;
+    orContinueWithEmail: string;
+    oauthCancelled: string;
+    oauthProviderDisabled: string;
+    oauthOffline: string;
+    oauthFailed: string;
     authHint: string;
     exploreDemoLink: string;
     envNotConfigured: string;
@@ -671,8 +678,17 @@ export const en: TranslationDictionary = {
     pleaseWait: 'Please wait...',
     signInCta: 'Sign in to my recipes',
     createAccountCta: 'Create account',
+    continueWithGoogle: 'Continue with Google',
+    redirectingGoogle: 'Redirecting to Google...',
+    orContinueWithEmail: 'or with email',
+    oauthCancelled:
+      'Google sign-in was cancelled. You can try again or sign in with email and password.',
+    oauthProviderDisabled:
+      'Google sign-in is not enabled in Supabase yet. Enable the Google provider in Supabase Dashboard -> Authentication -> Providers.',
+    oauthOffline: 'You are offline. Reconnect to sign in with Google.',
+    oauthFailed: 'Could not complete Google sign-in. Please try again.',
     authHint:
-      'Email/password auth is active. Google or Magic Link providers can be enabled in your Supabase Auth settings at any time.',
+      'Sign in with Google or email and password. Using the same verified email automatically accesses the same recipe book.',
     exploreDemoLink: 'Or explore Local Demo Mode without signing in',
     envNotConfigured: 'Supabase env vars not configured yet',
     connectOrTryTitle: 'Connect Supabase or try locally',
@@ -1249,8 +1265,17 @@ export const it: TranslationDictionary = {
     pleaseWait: 'Attendi...',
     signInCta: 'Accedi alle mie ricette',
     createAccountCta: 'Crea account',
+    continueWithGoogle: 'Continua con Google',
+    redirectingGoogle: 'Reindirizzamento a Google...',
+    orContinueWithEmail: 'oppure con email',
+    oauthCancelled:
+      'Accesso con Google annullato. Puoi riprovare oppure accedere con email e password.',
+    oauthProviderDisabled:
+      "L'accesso con Google non è ancora attivo su Supabase. Abilita il provider Google in Supabase Dashboard -> Authentication -> Providers.",
+    oauthOffline: 'Sei offline. Riconnettiti per accedere con Google.',
+    oauthFailed: "Impossibile completare l'accesso con Google. Riprova.",
     authHint:
-      'Accesso con email e password attivo. Puoi abilitare Google o Magic Link nelle impostazioni Auth di Supabase.',
+      'Accedi con Google oppure con email e password. Usando la stessa email verificata accedi automaticamente allo stesso ricettario.',
     exploreDemoLink: 'Oppure esplora la Modalità Demo Locale senza accedere',
     envNotConfigured: 'Variabili Supabase non ancora configurate',
     connectOrTryTitle: 'Collega Supabase o prova in locale',
